@@ -13,11 +13,25 @@ namespace TinyMesh.Editor
         public bool IsSelected { get; set; }
         public bool IsVisible { get; set; } = true;
 
+        public Vector3 Position { get; set; } = Vector3.Zero;
+        public Vector3 Rotation { get; set; } = Vector3.Zero; // Euler angles in degrees
+        public Vector3 Scale { get; set; } = Vector3.One;
+
         public SceneObject(string name, HalfEdgeMesh mesh)
         {
             Name = name;
             Mesh = mesh;
             Transform = Matrix.Identity;
+        }
+
+        public void UpdateTransformFromComponents()
+        {
+            var rot = Rotation;
+            Transform = Matrix.CreateScale(Scale)
+                      * Matrix.CreateRotationX(MathHelper.ToRadians(rot.X))
+                      * Matrix.CreateRotationY(MathHelper.ToRadians(rot.Y))
+                      * Matrix.CreateRotationZ(MathHelper.ToRadians(rot.Z))
+                      * Matrix.CreateTranslation(Position);
         }
     }
 

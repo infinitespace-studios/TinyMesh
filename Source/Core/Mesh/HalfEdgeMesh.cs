@@ -17,6 +17,32 @@ public class HalfEdgeMesh
     // Maps (originVertexId, destVertexId) -> HalfEdge for efficient twin lookup
     private readonly Dictionary<(int, int), HalfEdge> _edgeLookup = new();
 
+    // Per-face color and palette UV storage
+    public Dictionary<int, Color> FaceColors { get; } = new();
+    public Dictionary<int, Vector2> FacePaletteUVs { get; } = new();
+
+    private static readonly Color DefaultFaceColor = new(0.42f, 0.45f, 0.50f); // Theme.MeshFaceDefault
+
+    public Color GetFaceColor(Face f)
+    {
+        return FaceColors.TryGetValue(f.Id, out var color) ? color : DefaultFaceColor;
+    }
+
+    public void SetFaceColor(Face f, Color color)
+    {
+        FaceColors[f.Id] = color;
+    }
+
+    public void SetFacePaletteUV(Face f, Vector2 uv)
+    {
+        FacePaletteUVs[f.Id] = uv;
+    }
+
+    public Vector2 GetFacePaletteUV(Face f)
+    {
+        return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : Vector2.Zero;
+    }
+
     public Vertex AddVertex(Vector3 position)
     {
         var v = new Vertex(_nextVertexId++, position);
@@ -124,9 +150,9 @@ public class HalfEdgeMesh
         }
 
         Faces.Remove(f);
-    }
-
-    public IEnumerable<Vertex> GetVertexNeighbors(Vertex v)
+        FaceColors.Remove(f.Id);
+        FacePaletteUVs.Remove(f.Id);
+    }(Vertex v)
     {
         var visited = new HashSet<int>();
         foreach (var he in HalfEdges)
@@ -235,6 +261,8 @@ public class HalfEdgeMesh
         HalfEdges.Clear();
         Faces.Clear();
         _edgeLookup.Clear();
+        FaceColors.Clear();
+        FacePaletteUVs.Clear();
         _nextVertexId = 0;
         _nextHalfEdgeId = 0;
         _nextFaceId = 0;
