@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.0] — Stage 12: Performance
+
+### Added
+- ProfilerPanel with FPS graph and memory tracking
+- Wireframe toggle for mesh rendering
+- Buffer invalidation system for efficient GPU updates
+
+## [0.11.0] — Stage 11: Gamepad Support
+
+### Added
+- GamepadMapping for controller input mapping
+- Gamepad camera controls in ViewportPanel (sticks for orbit/pan, triggers for zoom)
+- KeyBindConfig with JSON save/load for customizable key bindings
+
+## [0.10.0] — Stage 10: UI Polish
+
+### Added
+- PropertiesPanel showing object transform, mesh stats, and material info
+- SceneHierarchyPanel with tree view for scene objects
+- ToolbarPanel with icon-style tool buttons
+- StatusBar showing current mode, tool, selection counts, and FPS
+- PalettePanel for color palette display and selection
+
+## [0.9.0] — Stage 9: File I/O
+
+### Added
+- .tmesh binary format (TinyMeshFormat) for native save/load
+- OBJ import/export with MTL material support
+- glTF/GLB import/export via SharpGLTF
+- Round-trip serialization tests for all formats
+
+## [0.8.0] — Stage 8: Texturing & Color System
+
+### Added
+- PaletteManager with 256-color runtime palette
+- Per-face color storage in HalfEdgeMesh
+- UVMapper for single-point UV per face (palette-based texturing)
+- FaceColorPicker tool for painting face colors
+- PalettePanel UI for color selection
+- MeshRenderer updated to support per-face colors
+
+## [0.5.0] — Stage 5: Selection & Transform Tools
+
+### Added
+- Ray-triangle intersection (Möller-Trumbore algorithm) and ray-edge/ray-vertex tests
+- RayCaster for GPU-free mouse picking via ray-mesh intersection
+- SelectionManager with click-select, Shift+click multi-select, and select all/deselect
+- Vertex/Edge/Face selection modes with selection conversion between modes
+- SelectTool for point-and-click selection in the viewport
+- MoveTool (G key) with axis constraint (X/Y/Z) and mouse-driven translation
+- RotateTool (R key) with axis constraint and mouse-driven rotation
+- ScaleTool (S key) with axis constraint and mouse-driven scaling
+- SelectionRenderer for highlighting selected vertices, edges, and faces
+- All tools wired into EditorState with hotkey activation
+- 18 new unit tests for ray casting and selection
+
 ## [0.4.0] — Stage 4: Mesh Rendering & Shaders
 
 ### Added
