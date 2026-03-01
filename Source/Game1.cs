@@ -1,8 +1,10 @@
-﻿using Microsoft.Xna.Framework;
+﻿using System;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
-using Microsoft.Xna.Framework.Media;
-using Microsoft.Xna.Framework.Audio;
+using TinyMesh.Editor;
+using TinyMesh.UI;
+using ImGuiNET;
 
 namespace TinyMesh;
 
@@ -10,22 +12,28 @@ public class Game1 : Game
 {
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
+    private EditorState _editorState;
+    private IUIBackend _uiBackend;
 
-    private Texture2D _texture, _logo;
-    private Effect _effect;
-    private Song _song;
-    private SoundEffect _soundEffect;
-    private Model _model;
     public Game1()
     {
         _graphics = new GraphicsDeviceManager(this);
+        _graphics.PreferredBackBufferWidth = 1280;
+        _graphics.PreferredBackBufferHeight = 720;
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
+        Window.Title = "TinyMesh";
     }
 
     protected override void Initialize()
     {
-        // TODO: Add your initialization logic here
+        _editorState = new EditorState();
+        _editorState.Initialize(this);
+
+        _uiBackend = new ImGuiBackend();
+        _uiBackend.Initialize(this);
+
+        Theme.Apply();
 
         base.Initialize();
     }
@@ -33,55 +41,44 @@ public class Game1 : Game
     protected override void LoadContent()
     {
         _spriteBatch = new SpriteBatch(GraphicsDevice);
-
-        // TODO: use this.Content to load your game content here
-        int width = 100;
-        int height = 100;
-        int tileSize = 10;
-        _texture = new Texture2D(GraphicsDevice, width, height);
-        Color[] data = new Color[width * height];
-        for (int y = 0; y < height; y++)
-        {
-            for (int x = 0; x < width; x++)
-            {
-                bool isLight = ((x / tileSize) + (y / tileSize)) % 2 == 0;
-                data[y * width + x] = isLight ? Color.White : Color.Black;
-            }
-        }
-        _texture.SetData(data);
-
-        _logo = Content.Load<Texture2D>("Textures/logo");
-        _effect = Content.Load<Effect>("Effects/Basic");
-        _song = Content.Load<Song>("Sounds/Music");
-        _soundEffect = Content.Load<SoundEffect>("Sounds/PlayerJump");
-        _model = Content.Load<Model>("Models/cube");
-
-        MediaPlayer.Play(_song);
-
-        _soundEffect.Play();
     }
 
     protected override void Update(GameTime gameTime)
     {
-        var gamepadstate = GamePad.GetState(PlayerIndex.One);
-        if (gamepadstate.Buttons.A == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.Escape))
+        if (Keyboard.GetState().IsKeyDown(Keys.Escape))
             Exit();
 
-        // TODO: Add your update logic here
+        _editorState.Update(gameTime);
 
         base.Update(gameTime);
     }
 
     protected override void Draw(GameTime gameTime)
     {
-        GraphicsDevice.Clear(Color.CornflowerBlue);
+        var bg = Theme.ViewportBg;
+        GraphicsDevice.Clear(new Color(bg.X, bg.Y, bg.Z, bg.W));
 
-        // TODO: Add your drawing code here
-        _spriteBatch.Begin(effect: _effect);
-        _spriteBatch.Draw(_texture, new Vector2(100, 100), Color.White);
-        _spriteBatch.Draw(_logo, new Vector2(200, 200), Color.Red);
-        _spriteBatch.End();
+        _editorState.Draw(gameTime);
+
+        _uiBackend.BeginFrame(gameTime);
+        DrawUI();
+        _uiBackend.EndFrame();
 
         base.Draw(gameTime);
+    }
+
+    private void DrawUI()
+    {
+        DockLayout.Render();
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            (_uiBackend as IDisposable)?.Dispose();
+        }
+
+        base.Dispose(disposing);
     }
 }
