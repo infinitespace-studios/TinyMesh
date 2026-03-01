@@ -160,7 +160,7 @@ public class SelectionRenderer : IDisposable
         var vertices = new List<VertexPositionColor>();
         var vertColor = new Color(Theme.SelectVertex.X, Theme.SelectVertex.Y, Theme.SelectVertex.Z, Theme.SelectVertex.W);
 
-        float dotSize = 0.03f;
+        float dotSize = 0.03f * MathHelper.Clamp(camera.Distance * 0.1f, 0.5f, 3.0f);
 
         // Compute camera-facing billboard axes
         Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
