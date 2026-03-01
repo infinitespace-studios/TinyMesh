@@ -1,0 +1,242 @@
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+
+namespace TinyMesh.Core.Mesh;
+
+public class HalfEdgeMesh
+{
+    public List<Vertex> Vertices { get; } = new();
+    public List<HalfEdge> HalfEdges { get; } = new();
+    public List<Face> Faces { get; } = new();
+
+    private int _nextVertexId;
+    private int _nextHalfEdgeId;
+    private int _nextFaceId;
+
+    // Maps (originVertexId, destVertexId) -> HalfEdge for efficient twin lookup
+    private readonly Dictionary<(int, int), HalfEdge> _edgeLookup = new();
+
+    public Vertex AddVertex(Vector3 position)
+    {
+        var v = new Vertex(_nextVertexId++, position);
+        Vertices.Add(v);
+        return v;
+    }
+
+    public Face AddFace(params Vertex[] vertices)
+    {
+        if (vertices.Length < 3)
+            throw new System.ArgumentException("A face requires at least 3 vertices.");
+
+        var face = new Face(_nextFaceId++);
+        int n = vertices.Length;
+        var edges = new HalfEdge[n];
+
+        // 1. Create N half-edges
+        for (int i = 0; i < n; i++)
+        {
+            var he = new HalfEdge(_nextHalfEdgeId++, vertices[i]);
+            he.Face = face;
+            edges[i] = he;
+            HalfEdges.Add(he);
+        }
+
+        // 2. Link Next/Previous in a cycle
+        for (int i = 0; i < n; i++)
+        {
+            edges[i].Next = edges[(i + 1) % n];
+            edges[i].Previous = edges[(i - 1 + n) % n];
+        }
+
+        // 3. Set Face edge reference
+        face.Edge = edges[0];
+
+        // 4. Find and link Twin edges
+        for (int i = 0; i < n; i++)
+        {
+            var he = edges[i];
+            int origId = vertices[i].Id;
+            int destId = vertices[(i + 1) % n].Id;
+
+            // Register this half-edge in the lookup
+            _edgeLookup[(origId, destId)] = he;
+
+            // Check if the opposite direction already exists
+            if (_edgeLookup.TryGetValue((destId, origId), out var twin))
+            {
+                he.Twin = twin;
+                twin.Twin = he;
+            }
+        }
+
+        // 5. Set OutgoingEdge on vertices if not already set
+        for (int i = 0; i < n; i++)
+        {
+            if (vertices[i].OutgoingEdge == null)
+                vertices[i].OutgoingEdge = edges[i];
+        }
+
+        // Compute face normal
+        face.ComputeNormal();
+
+        Faces.Add(face);
+        return face;
+    }
+
+    public void RemoveVertex(Vertex v)
+    {
+        // Remove all faces connected to this vertex
+        var connectedFaces = GetVertexFaces(v).ToList();
+        foreach (var f in connectedFaces)
+            RemoveFace(f);
+
+        Vertices.Remove(v);
+    }
+
+    public void RemoveFace(Face f)
+    {
+        foreach (var he in f.GetEdges().ToList())
+        {
+            int origId = he.Origin.Id;
+            int destId = he.Destination?.Id ?? -1;
+
+            // Remove from lookup
+            _edgeLookup.Remove((origId, destId));
+
+            // Unlink twin
+            if (he.Twin != null)
+            {
+                he.Twin.Twin = null;
+                // Twin becomes a boundary edge
+            }
+
+            // If the vertex's outgoing edge was this one, try to reassign
+            if (he.Origin.OutgoingEdge == he)
+            {
+                // Find another outgoing half-edge from the same vertex
+                var alt = HalfEdges.FirstOrDefault(
+                    e => e != he && e.Origin == he.Origin && e.Face != null && e.Face != f);
+                he.Origin.OutgoingEdge = alt;
+            }
+
+            HalfEdges.Remove(he);
+        }
+
+        Faces.Remove(f);
+    }
+
+    public IEnumerable<Vertex> GetVertexNeighbors(Vertex v)
+    {
+        var visited = new HashSet<int>();
+        foreach (var he in HalfEdges)
+        {
+            if (he.Origin == v && he.Destination != null && visited.Add(he.Destination.Id))
+                yield return he.Destination;
+            else if (he.Destination == v && visited.Add(he.Origin.Id))
+                yield return he.Origin;
+        }
+    }
+
+    public IEnumerable<Face> GetVertexFaces(Vertex v)
+    {
+        var visited = new HashSet<int>();
+        foreach (var he in HalfEdges)
+        {
+            if (he.Origin == v && he.Face != null && visited.Add(he.Face.Id))
+                yield return he.Face;
+        }
+    }
+
+    public IEnumerable<Face> GetAdjacentFaces(Face f)
+    {
+        var visited = new HashSet<int>();
+        foreach (var he in f.GetEdges())
+        {
+            if (he.Twin?.Face != null && visited.Add(he.Twin.Face.Id))
+                yield return he.Twin.Face;
+        }
+    }
+
+    public IEnumerable<HalfEdge> GetBoundaryEdges()
+    {
+        foreach (var he in HalfEdges)
+        {
+            if (he.IsBoundary)
+                yield return he;
+        }
+    }
+
+    public HalfEdge FindEdge(Vertex from, Vertex to)
+    {
+        _edgeLookup.TryGetValue((from.Id, to.Id), out var he);
+        return he;
+    }
+
+    public IEnumerable<HalfEdge> GetEdgeLoop(HalfEdge start)
+    {
+        if (start == null) yield break;
+        var current = start;
+        do
+        {
+            yield return current;
+            current = current.Next;
+        } while (current != null && current != start);
+    }
+
+    public bool IsManifold()
+    {
+        // Each edge pair should have exactly 0 or 2 half-edges (i.e., each half-edge
+        // either has a twin or is a boundary, and no edge has more than 2 faces).
+        var edgeCounts = new Dictionary<(int, int), int>();
+        foreach (var he in HalfEdges)
+        {
+            if (he.Destination == null) continue;
+            int a = System.Math.Min(he.Origin.Id, he.Destination.Id);
+            int b = System.Math.Max(he.Origin.Id, he.Destination.Id);
+            edgeCounts.TryGetValue((a, b), out int count);
+            edgeCounts[(a, b)] = count + 1;
+        }
+
+        foreach (var count in edgeCounts.Values)
+        {
+            if (count != 1 && count != 2)
+                return false;
+        }
+        return true;
+    }
+
+    public void RecalculateNormals()
+    {
+        foreach (var f in Faces)
+            f.ComputeNormal();
+    }
+
+    public int EdgeCount
+    {
+        get
+        {
+            int paired = 0;
+            int boundary = 0;
+            foreach (var he in HalfEdges)
+            {
+                if (he.Twin != null)
+                    paired++;
+                else
+                    boundary++;
+            }
+            return paired / 2 + boundary;
+        }
+    }
+
+    public void Clear()
+    {
+        Vertices.Clear();
+        HalfEdges.Clear();
+        Faces.Clear();
+        _edgeLookup.Clear();
+        _nextVertexId = 0;
+        _nextHalfEdgeId = 0;
+        _nextFaceId = 0;
+    }
+}
