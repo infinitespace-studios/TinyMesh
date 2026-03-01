@@ -14,7 +14,6 @@ public static class DockLayout
         ImGui.DockSpaceOverViewport();
 
         RenderMainMenuBar();
-        RenderViewport();
         RenderProperties();
         RenderSceneHierarchy();
         RenderPalette();

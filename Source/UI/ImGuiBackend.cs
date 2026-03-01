@@ -14,6 +14,9 @@ public class ImGuiBackend : IUIBackend, IDisposable
     private ImGuiRenderer _imGuiRenderer;
     private Game _game;
 
+    /// <summary>Exposes the underlying ImGuiRenderer for texture binding.</summary>
+    public ImGuiRenderer Renderer => _imGuiRenderer;
+
     /// <inheritdoc />
     public bool WantsCaptureKeyboard => ImGui.GetIO().WantCaptureKeyboard;
 
