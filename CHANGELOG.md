@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] — Stage 2: 3D Viewport & Camera System
+
+### Added
+- Orbit camera with Blender-style controls (MMB orbit, Shift+MMB pan, scroll zoom)
+- Axis-aligned view snapping via numpad (1=Front, 3=Right, 7=Top, 5=Ortho toggle)
+- Orthographic/perspective projection toggle
+- Infinite grid shader with antialiased lines and distance-based fade
+- Color-coded axis lines (red=X, blue=Z) per visual style guide
+- Gizmo shader with brightness/hover support (unlit, always-on-top)
+- Unified input abstraction (keyboard, mouse, gamepad) with press/release detection
+- GridRenderer drawing infinite XZ plane with grid shader
+- 3D viewport ImGui panel with render-to-texture and dynamic resizing
+- Full integration: camera + input + grid + viewport wired through EditorState
+
 ## [0.1.0] — Stage 1: Foundation
 
 ### Added
