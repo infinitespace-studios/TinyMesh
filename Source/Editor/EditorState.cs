@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor.Selection;
 using TinyMesh.Editor.Texturing;
@@ -42,6 +43,7 @@ public class EditorState : IDisposable
     public FaceColorPicker FaceColorPicker { get; private set; }
     public SelectionManager SelectionManager { get; private set; }
     public SelectionRenderer SelectionRenderer { get; private set; }
+    public CommandStack CommandStack { get; private set; }
 
     // Tool system
     public List<ITool> Tools { get; private set; } = new();
@@ -71,6 +73,7 @@ public class EditorState : IDisposable
         FaceColorPicker = new FaceColorPicker();
         SelectionManager = new SelectionManager();
         SelectionRenderer = new SelectionRenderer(gd);
+        CommandStack = new CommandStack();
 
         // Initialize tools
         _selectTool = new SelectTool();
@@ -117,6 +120,14 @@ public class EditorState : IDisposable
                 Camera.UpdateMatrices();
             }
         }
+
+        // Undo/Redo keybinds
+        bool ctrlHeld = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
+        bool shiftHeld = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
+        if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.Z))
+            CommandStack.Redo();
+        else if (ctrlHeld && InputManager.IsKeyPressed(Keys.Z))
+            CommandStack.Undo();
 
         // Tab: toggle Object/Edit mode
         if (InputManager.IsKeyPressed(Keys.Tab))
