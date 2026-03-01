@@ -1,5 +1,64 @@
 # TinyMesh — Lightweight Low-Poly 3D Modelling Application
 
+## Progress Summary
+
+**Last updated**: 2026-03-01 | **Current version**: v0.4.0 | **Tests**: 50 passing
+
+### ✅ Completed Stages
+| Stage | Version | Commits | Summary |
+|-------|---------|---------|---------|
+| **Stage 1**: Foundation | v0.1.0 | 7 | Project structure, ImGui.NET integration, dark theme, dockable layout, EditorState, Game1 refactor |
+| **Stage 2**: 3D Viewport | v0.2.0 | 8 | Orbit camera (Blender-style), grid/gizmo shaders, InputManager, GridRenderer, ViewportPanel with render-to-texture |
+| **Stage 3**: Mesh Core | v0.3.0 | 4 | Half-edge mesh data structure, 6 primitive generators (cube/sphere/cylinder/plane/cone/torus), MeshValidator, 38 mesh tests |
+| **Stage 4**: Rendering | v0.4.0 | 4 | FlatShading/EdgeOutline/Selection shaders, MeshRenderer (HalfEdgeMesh→GPU), Scene graph, primitive creation from menus |
+
+### 🔲 Remaining Stages (in order)
+| Stage | Key Deliverables |
+|-------|-----------------|
+| **Stage 5**: Selection & Transforms | Ray casting, vertex/edge/face picking, G/R/S tools, gizmo rendering, snapping |
+| **Stage 6**: Mesh Editing | Extrude, loop cut, subdivide, delete, merge, normals, duplicate |
+| **Stage 7**: Undo/Redo | ICommand pattern, command stack, all operations wrapped |
+| **Stage 8**: Texturing | Color palette, single-point UV per face, face color picker |
+| **Stage 9**: File I/O | .tmesh native format, OBJ import/export, glTF/GLB import/export |
+| **Stage 10**: UI Polish | Properties panel, scene hierarchy, toolbar, status bar, menus, context menu |
+| **Stage 11**: Gamepad | Camera/tools/UI via gamepad, configurable keybinds |
+| **Stage 12**: Performance | Batching, buffer optimization, shader profiling for Raspberry Pi |
+
+### Key Files Created So Far
+```
+Source/
+├── Game1.cs                          (editor shell)
+├── Core/Mesh/HalfEdgeMesh.cs         (half-edge data structure)
+├── Core/Mesh/Vertex.cs, HalfEdge.cs, Face.cs
+├── Core/Mesh/MeshValidator.cs        (9 integrity checks)
+├── Core/Primitives/PrimitiveFactory.cs (6 primitives)
+├── Editor/EditorState.cs             (central state machine)
+├── Editor/Scene.cs                   (scene graph)
+├── Rendering/Camera.cs               (orbit camera)
+├── Rendering/GridRenderer.cs         (infinite grid)
+├── Rendering/MeshRenderer.cs         (flat shading + edges)
+├── Rendering/VertexFormats.cs        (custom vertex types)
+├── Input/InputManager.cs             (unified input)
+├── UI/IUIBackend.cs                  (swappable UI interface)
+├── UI/ImGuiBackend.cs                (ImGui.NET impl)
+├── UI/Theme.cs                       (33 color tokens + ImGui styling)
+├── UI/DockLayout.cs                  (dockable panel layout + menus)
+└── UI/Panels/ViewportPanel.cs        (3D viewport in ImGui)
+
+Content/Assets/Effects/
+├── FlatShading.fx, EdgeOutline.fx, Selection.fx
+├── Grid.fx, Gizmo.fx, Basic.fx
+
+Tests/Core/
+├── HalfEdgeMeshTests.cs (25 tests)
+└── PrimitiveFactoryTests.cs (13 tests)
+```
+
+### To Resume
+Start with **Stage 5: Selection & Transform Tools**. Read the plan details below for full task breakdown. The next stage is the most UX-critical — it adds ray-casting picking and Blender-style G/R/S transforms.
+
+---
+
 ## Overview
 TinyMesh is a lightweight, low-poly 3D modelling application built on MonoGame, targeting low-end hardware (Raspberry Pi). Inspired by MilkShape 3D and Blender, it provides essential modelling tools with Blender-style controls, flat-shaded rendering with edge outlines, and single-color-per-face texturing.
 
