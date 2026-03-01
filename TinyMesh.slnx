@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/Content/">
+    <Project Path="Content\Builder.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/TinyMeshTests.csproj" />
+  </Folder>
+  <Project Path="Source\TinyMesh.csproj" />
+</Solution>
