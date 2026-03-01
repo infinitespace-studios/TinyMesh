@@ -188,8 +188,8 @@ namespace TinyMesh.Rendering
                     }
                 }
 
-                // Draw wireframe edges
-                if (buffers.WireLineCount > 0)
+                // Draw wireframe edges (skip when disabled for performance)
+                if (EnableWireframe && buffers.WireLineCount > 0)
                 {
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);
 
@@ -217,6 +217,14 @@ namespace TinyMesh.Rendering
         {
             if (_bufferCache.TryGetValue(obj, out var buffers))
                 buffers.IsDirty = true;
+        }
+
+        /// <summary>
+        /// Marks a specific scene object's buffers as dirty so they are rebuilt on next draw.
+        /// </summary>
+        public void InvalidateObject(SceneObject obj)
+        {
+            MarkDirty(obj);
         }
 
         public void Dispose()

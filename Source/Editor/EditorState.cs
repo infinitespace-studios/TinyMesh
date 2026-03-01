@@ -1,8 +1,12 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using Microsoft.Xna.Framework.Input;
 using TinyMesh.Core.Primitives;
+using TinyMesh.Editor.Selection;
 using TinyMesh.Editor.Texturing;
+using TinyMesh.Editor.Tools;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI.Panels;
@@ -36,9 +40,16 @@ public class EditorState : IDisposable
     public PaletteManager PaletteManager { get; private set; }
     public PalettePanel PalettePanel { get; private set; }
     public FaceColorPicker FaceColorPicker { get; private set; }
+    public SelectionManager SelectionManager { get; private set; }
+    public SelectionRenderer SelectionRenderer { get; private set; }
 
-    // TODO: Selection state
-    // TODO: Tool system reference
+    // Tool system
+    public List<ITool> Tools { get; private set; } = new();
+    public ITool ActiveTool { get; private set; }
+    private SelectTool _selectTool;
+    private MoveTool _moveTool;
+    private RotateTool _rotateTool;
+    private ScaleTool _scaleTool;
 
     private Game _game;
 
@@ -58,8 +69,36 @@ public class EditorState : IDisposable
         PaletteManager = new PaletteManager(gd);
         PalettePanel = new PalettePanel();
         FaceColorPicker = new FaceColorPicker();
+        SelectionManager = new SelectionManager();
+        SelectionRenderer = new SelectionRenderer(gd);
+
+        // Initialize tools
+        _selectTool = new SelectTool();
+        _moveTool = new MoveTool();
+        _rotateTool = new RotateTool();
+        _scaleTool = new ScaleTool();
+
+        // Wire mesh-modified callbacks
+        Action markDirty = () =>
+        {
+            if (Scene.ActiveObject != null)
+                MeshRenderer.MarkDirty(Scene.ActiveObject);
+        };
+        _moveTool.OnMeshModified = markDirty;
+        _rotateTool.OnMeshModified = markDirty;
+        _scaleTool.OnMeshModified = markDirty;
+
+        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool });
+        ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
+    }
+
+    public void ActivateTool(ITool tool)
+    {
+        ActiveTool?.OnDeactivate();
+        ActiveTool = tool;
+        ActiveTool?.OnActivate();
     }
 
     public void Update(GameTime gameTime)
@@ -79,8 +118,63 @@ public class EditorState : IDisposable
             }
         }
 
-        // TODO: Update active tool
-        // TODO: Update scene state
+        // Tab: toggle Object/Edit mode
+        if (InputManager.IsKeyPressed(Keys.Tab))
+        {
+            CurrentMode = CurrentMode == EditorMode.Object ? EditorMode.Edit : EditorMode.Object;
+            if (CurrentMode == EditorMode.Object)
+                SelectionManager.DeselectAll();
+        }
+
+        // In edit mode: selection mode switching and tool updates
+        if (CurrentMode == EditorMode.Edit)
+        {
+            var activeMesh = GetActiveMesh();
+
+            if (InputManager.IsKeyPressed(Keys.D1))
+            {
+                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Vertex, activeMesh);
+                CurrentEditMode = EditMode.Vertex;
+            }
+            else if (InputManager.IsKeyPressed(Keys.D2))
+            {
+                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Edge, activeMesh);
+                CurrentEditMode = EditMode.Edge;
+            }
+            else if (InputManager.IsKeyPressed(Keys.D3))
+            {
+                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Face, activeMesh);
+                CurrentEditMode = EditMode.Face;
+            }
+
+            // Tool hotkeys (only when no tool is mid-transform)
+            bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming || _scaleTool.IsTransforming);
+            if (!midTransform)
+            {
+                if (InputManager.IsKeyPressed(Keys.G))
+                    ActivateTool(_moveTool);
+                else if (InputManager.IsKeyPressed(Keys.R))
+                    ActivateTool(_rotateTool);
+                else if (InputManager.IsKeyPressed(Keys.S))
+                    ActivateTool(_scaleTool);
+            }
+
+            // Update viewport for select tool
+            if (_selectTool != null && ViewportPanel.RenderTarget != null)
+            {
+                _selectTool.SetViewport(new Viewport(0, 0,
+                    ViewportPanel.RenderTarget.Width,
+                    ViewportPanel.RenderTarget.Height));
+            }
+
+            // Update active tool
+            ActiveTool?.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
+        }
+    }
+
+    private Core.Mesh.HalfEdgeMesh GetActiveMesh()
+    {
+        return Scene.ActiveObject?.Mesh;
     }
 
     public void Draw(GameTime gameTime)
@@ -90,12 +184,19 @@ public class EditorState : IDisposable
         ViewportPanel.Begin(gd);
         GridRenderer.Draw(Camera);
         MeshRenderer.DrawScene(Scene, Camera);
-        // TODO: Draw gizmos
+
+        // Draw selection highlights in edit mode
+        if (CurrentMode == EditorMode.Edit && Scene.ActiveObject != null)
+        {
+            SelectionRenderer.Draw(gd, Camera, SelectionManager, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform);
+        }
+
         ViewportPanel.End(gd);
     }
 
     public void Dispose()
     {
+        SelectionRenderer?.Dispose();
         MeshRenderer?.Dispose();
         PaletteManager?.Dispose();
         GridRenderer?.Dispose();

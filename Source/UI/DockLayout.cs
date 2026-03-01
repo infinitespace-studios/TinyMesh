@@ -16,7 +16,7 @@ public static class DockLayout
     private static float _fpsTimer;
     private static int _frameCount;
 
-    public static void Render(EditorState editorState)
+    public static void Render(EditorState editorState, ImGuiRenderer imGuiRenderer = null)
     {
         UpdateFps();
 
@@ -26,7 +26,12 @@ public static class DockLayout
         ToolbarPanel.Render(editorState);
         PropertiesPanel.Render(editorState);
         SceneHierarchyPanel.Render(editorState.Scene);
-        RenderPalette();
+
+        if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
+            editorState.PalettePanel.Render(editorState.PaletteManager, imGuiRenderer);
+        else
+            RenderPalette();
+
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
     }
@@ -118,33 +123,62 @@ public static class DockLayout
         ImGui.EndMainMenuBar();
     }
 
-    private static void RenderViewport()
-    {
-        ImGui.PushStyleColor(ImGuiCol.WindowBg, Theme.ViewportBg);
-        ImGui.Begin("Viewport");
-        ImGui.Text("3D Viewport");
-        ImGui.End();
-        ImGui.PopStyleColor();
-    }
-
-    private static void RenderProperties()
-    {
-        ImGui.Begin("Properties");
-        ImGui.Text("Properties Panel");
-        ImGui.End();
-    }
-
-    private static void RenderSceneHierarchy()
-    {
-        ImGui.Begin("Scene Hierarchy");
-        ImGui.Text("Scene Hierarchy");
-        ImGui.End();
-    }
-
     private static void RenderPalette()
     {
         ImGui.Begin("Palette");
         ImGui.Text("Color Palette");
         ImGui.End();
+    }
+
+    private static void RenderViewportContextMenu(EditorState editorState)
+    {
+        // Context menu is triggered from the viewport area
+        if (ImGui.BeginPopupContextVoid("ViewportContext"))
+        {
+            if (editorState.CurrentMode == EditorMode.Object)
+            {
+                if (ImGui.BeginMenu("Add Primitive"))
+                {
+                    if (ImGui.MenuItem("Cube"))
+                        editorState.Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
+                    if (ImGui.MenuItem("Sphere"))
+                        editorState.Scene.AddObject("Sphere", PrimitiveFactory.CreateUVSphere());
+                    if (ImGui.MenuItem("Cylinder"))
+                        editorState.Scene.AddObject("Cylinder", PrimitiveFactory.CreateCylinder());
+                    if (ImGui.MenuItem("Plane"))
+                        editorState.Scene.AddObject("Plane", PrimitiveFactory.CreatePlane());
+                    if (ImGui.MenuItem("Cone"))
+                        editorState.Scene.AddObject("Cone", PrimitiveFactory.CreateCone());
+                    if (ImGui.MenuItem("Torus"))
+                        editorState.Scene.AddObject("Torus", PrimitiveFactory.CreateTorus());
+                    ImGui.EndMenu();
+                }
+                ImGui.Separator();
+                if (ImGui.MenuItem("Select All"))
+                {
+                    foreach (var obj in editorState.Scene.Objects)
+                        obj.IsSelected = true;
+                }
+                if (ImGui.MenuItem("Deselect All"))
+                    editorState.Scene.DeselectAll();
+            }
+            else // Edit mode
+            {
+                ImGui.MenuItem("Extrude");
+                ImGui.MenuItem("Loop Cut");
+                ImGui.MenuItem("Subdivide");
+                ImGui.MenuItem("Delete");
+                ImGui.MenuItem("Merge");
+                if (ImGui.BeginMenu("Separate"))
+                {
+                    ImGui.MenuItem("Selection");
+                    ImGui.MenuItem("By Material");
+                    ImGui.MenuItem("By Loose Parts");
+                    ImGui.EndMenu();
+                }
+            }
+
+            ImGui.EndPopup();
+        }
     }
 }

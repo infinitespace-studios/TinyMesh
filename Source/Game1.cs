@@ -69,11 +69,13 @@ public class Game1 : Game
 
     private void DrawUI()
     {
-        DockLayout.Render(_editorState);
-
         var imGuiBackend = _uiBackend as ImGuiBackend;
-        if (imGuiBackend != null)
-            _editorState.ViewportPanel.RenderImGui(imGuiBackend.Renderer);
+        var renderer = imGuiBackend?.Renderer;
+
+        DockLayout.Render(_editorState, renderer);
+
+        if (renderer != null)
+            _editorState.ViewportPanel.RenderImGui(renderer);
     }
 
     protected override void Dispose(bool disposing)
