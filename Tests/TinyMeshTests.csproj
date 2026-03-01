@@ -7,8 +7,8 @@
     <IsLinux>$([MSBuild]::IsOSPlatform('Linux'))</IsLinux>
 
     <!-- Set target framework based on platform -->
-    <TargetFramework Condition="$(IsWindows)">net8.0-windows</TargetFramework>
-    <TargetFramework Condition="!$(IsWindows)">net8.0</TargetFramework>
+    <TargetFramework Condition="$(IsWindows)">net9.0-windows</TargetFramework>
+    <TargetFramework Condition="!$(IsWindows)">net9.0</TargetFramework>
 
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -33,6 +33,10 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Source\TinyMesh.csproj" />
   </ItemGroup>
 
   <Import Project="..\Content\BuildContent.targets" />
