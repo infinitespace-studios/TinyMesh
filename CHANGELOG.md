@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] — Stage 4: Mesh Rendering & Shaders
+
+### Added
+- FlatShading.fx: per-face diffuse lighting, ambient, per-vertex color, no specular
+- EdgeOutline.fx: solid color line shader for mesh wireframe
+- Selection.fx: configurable highlight shader with glow intensity
+- VertexPositionNormalColor custom vertex format for flat-shaded rendering
+- MeshRenderer: HalfEdgeMesh → GPU buffers with flat shading and edge outlines
+- Per-object buffer caching with dirty flag for efficient updates
+- Scene graph (SceneObject + Scene) with object CRUD and selection management
+- Default cube rendered in viewport on startup
+- Primitive creation via Mesh menu (Cube, Sphere, Cylinder, Plane, Cone, Torus)
+
 ## [0.3.0] — Stage 3: Core Mesh Data Structure & Primitives
 
 ### Added
