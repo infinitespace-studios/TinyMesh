@@ -1,0 +1,24 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.dll
+*.exe
+*.pdb
+
+## IDE
+.vs/
+.vscode/
+.idea/
+*.swp
+*~
+
+## MonoGame Content Pipeline
+Content/bin/
+Content/obj/
+
+## OS
+.DS_Store
+Thumbs.db
