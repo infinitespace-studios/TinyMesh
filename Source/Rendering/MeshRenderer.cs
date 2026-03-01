@@ -1,0 +1,222 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
+using Microsoft.Xna.Framework.Graphics;
+using TinyMesh.Core.Mesh;
+using TinyMesh.Editor;
+using TinyMesh.UI;
+
+namespace TinyMesh.Rendering
+{
+    public class MeshRenderer : IDisposable
+    {
+        private class MeshBuffers : IDisposable
+        {
+            public VertexBuffer SolidVB;
+            public IndexBuffer SolidIB;
+            public VertexBuffer WireVB;
+            public int SolidTriangleCount;
+            public int WireLineCount;
+            public bool IsDirty = true;
+
+            public void Dispose()
+            {
+                SolidVB?.Dispose();
+                SolidIB?.Dispose();
+                WireVB?.Dispose();
+            }
+        }
+
+        private readonly GraphicsDevice _graphicsDevice;
+        private readonly Effect _flatShadingEffect;
+        private readonly Effect _edgeOutlineEffect;
+        private readonly Dictionary<SceneObject, MeshBuffers> _bufferCache = new();
+
+        private static readonly RasterizerState WireRasterizerState = new()
+        {
+            CullMode = CullMode.None,
+            FillMode = FillMode.Solid,
+            DepthBias = -0.0001f
+        };
+
+        public MeshRenderer(GraphicsDevice graphicsDevice, ContentManager content)
+        {
+            _graphicsDevice = graphicsDevice;
+            _flatShadingEffect = content.Load<Effect>("Effects/FlatShading");
+            _edgeOutlineEffect = content.Load<Effect>("Effects/EdgeOutline");
+        }
+
+        private void BuildBuffers(SceneObject obj, MeshBuffers buffers)
+        {
+            var mesh = obj.Mesh;
+            if (mesh == null || mesh.Faces.Count == 0)
+            {
+                buffers.SolidTriangleCount = 0;
+                buffers.WireLineCount = 0;
+                buffers.IsDirty = false;
+                return;
+            }
+
+            // --- Solid mesh (flat-shaded triangles via fan triangulation) ---
+            var solidVertices = new List<VertexPositionNormalColor>();
+            var solidIndices = new List<short>();
+
+            var faceColorVec = Theme.MeshFaceDefault;
+            var faceColor = new Color(faceColorVec.X, faceColorVec.Y, faceColorVec.Z, faceColorVec.W);
+
+            foreach (var face in mesh.Faces)
+            {
+                var verts = face.GetVertices().ToList();
+                if (verts.Count < 3) continue;
+
+                var normal = face.Normal;
+                int baseIndex = solidVertices.Count;
+
+                foreach (var v in verts)
+                    solidVertices.Add(new VertexPositionNormalColor(v.Position, normal, faceColor));
+
+                // Fan triangulation from first vertex
+                for (int i = 1; i < verts.Count - 1; i++)
+                {
+                    solidIndices.Add((short)baseIndex);
+                    solidIndices.Add((short)(baseIndex + i));
+                    solidIndices.Add((short)(baseIndex + i + 1));
+                }
+            }
+
+            buffers.SolidVB?.Dispose();
+            buffers.SolidIB?.Dispose();
+
+            if (solidVertices.Count > 0 && solidIndices.Count > 0)
+            {
+                buffers.SolidVB = new VertexBuffer(_graphicsDevice, VertexPositionNormalColor.Declaration,
+                    solidVertices.Count, BufferUsage.WriteOnly);
+                buffers.SolidVB.SetData(solidVertices.ToArray());
+
+                buffers.SolidIB = new IndexBuffer(_graphicsDevice, typeof(short),
+                    solidIndices.Count, BufferUsage.WriteOnly);
+                buffers.SolidIB.SetData(solidIndices.ToArray());
+
+                buffers.SolidTriangleCount = solidIndices.Count / 3;
+            }
+            else
+            {
+                buffers.SolidVB = null;
+                buffers.SolidIB = null;
+                buffers.SolidTriangleCount = 0;
+            }
+
+            // --- Wire edges (unique edge line list) ---
+            var wireVertices = new List<VertexPosition>();
+
+            foreach (var he in mesh.HalfEdges)
+            {
+                if (he.Origin == null) continue;
+                var dest = he.Next?.Origin;
+                if (dest == null) continue;
+
+                // Only emit each unique edge once: take the half-edge with the smaller Id
+                if (he.Twin == null || he.Id < he.Twin.Id)
+                {
+                    wireVertices.Add(new VertexPosition(he.Origin.Position));
+                    wireVertices.Add(new VertexPosition(dest.Position));
+                }
+            }
+
+            buffers.WireVB?.Dispose();
+
+            if (wireVertices.Count > 0)
+            {
+                buffers.WireVB = new VertexBuffer(_graphicsDevice, VertexPosition.VertexDeclaration,
+                    wireVertices.Count, BufferUsage.WriteOnly);
+                buffers.WireVB.SetData(wireVertices.ToArray());
+                buffers.WireLineCount = wireVertices.Count / 2;
+            }
+            else
+            {
+                buffers.WireVB = null;
+                buffers.WireLineCount = 0;
+            }
+
+            buffers.IsDirty = false;
+        }
+
+        public void DrawScene(Scene scene, Camera camera)
+        {
+            foreach (var obj in scene.GetVisibleObjects())
+            {
+                if (obj.Mesh == null) continue;
+
+                if (!_bufferCache.TryGetValue(obj, out var buffers))
+                {
+                    buffers = new MeshBuffers();
+                    _bufferCache[obj] = buffers;
+                }
+
+                if (buffers.IsDirty)
+                    BuildBuffers(obj, buffers);
+
+                // Draw solid mesh
+                if (buffers.SolidTriangleCount > 0)
+                {
+                    _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
+                    _graphicsDevice.Indices = buffers.SolidIB;
+
+                    _flatShadingEffect.Parameters["World"].SetValue(obj.Transform);
+                    _flatShadingEffect.Parameters["View"].SetValue(camera.View);
+                    _flatShadingEffect.Parameters["Projection"].SetValue(camera.Projection);
+                    _flatShadingEffect.Parameters["LightDirection"].SetValue(new Vector3(0.4f, 0.7f, 0.5f));
+                    _flatShadingEffect.Parameters["AmbientIntensity"].SetValue(0.25f);
+
+                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+                    _graphicsDevice.BlendState = BlendState.Opaque;
+
+                    foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
+                    {
+                        pass.Apply();
+                        _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
+                    }
+                }
+
+                // Draw wireframe edges
+                if (buffers.WireLineCount > 0)
+                {
+                    _graphicsDevice.SetVertexBuffer(buffers.WireVB);
+
+                    var wvp = obj.Transform * camera.View * camera.Projection;
+                    _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(wvp);
+
+                    var edgeColorVec = Theme.MeshEdge;
+                    _edgeOutlineEffect.Parameters["LineColor"].SetValue(
+                        new Vector4(edgeColorVec.X, edgeColorVec.Y, edgeColorVec.Z, edgeColorVec.W));
+
+                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    _graphicsDevice.RasterizerState = WireRasterizerState;
+                    _graphicsDevice.BlendState = BlendState.Opaque;
+
+                    foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
+                    {
+                        pass.Apply();
+                        _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
+                    }
+                }
+            }
+        }
+
+        public void MarkDirty(SceneObject obj)
+        {
+            if (_bufferCache.TryGetValue(obj, out var buffers))
+                buffers.IsDirty = true;
+        }
+
+        public void Dispose()
+        {
+            foreach (var buffers in _bufferCache.Values)
+                buffers.Dispose();
+            _bufferCache.Clear();
+        }
+    }
+}
