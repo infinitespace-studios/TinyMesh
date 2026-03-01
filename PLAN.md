@@ -2,56 +2,70 @@
 
 ## Progress Summary
 
-**Last updated**: 2026-03-01 | **Current version**: v0.4.0 | **Tests**: 50 passing
+**Last updated**: 2026-03-01 (Session 2) | **Current version**: v0.4.0 + Stage 5-12 work | **Tests**: 87 passing | **Build**: ✅ clean
 
-### ✅ Completed Stages
-| Stage | Version | Commits | Summary |
-|-------|---------|---------|---------|
-| **Stage 1**: Foundation | v0.1.0 | 7 | Project structure, ImGui.NET integration, dark theme, dockable layout, EditorState, Game1 refactor |
-| **Stage 2**: 3D Viewport | v0.2.0 | 8 | Orbit camera (Blender-style), grid/gizmo shaders, InputManager, GridRenderer, ViewportPanel with render-to-texture |
-| **Stage 3**: Mesh Core | v0.3.0 | 4 | Half-edge mesh data structure, 6 primitive generators (cube/sphere/cylinder/plane/cone/torus), MeshValidator, 38 mesh tests |
-| **Stage 4**: Rendering | v0.4.0 | 4 | FlatShading/EdgeOutline/Selection shaders, MeshRenderer (HalfEdgeMesh→GPU), Scene graph, primitive creation from menus |
+### ✅ Completed Stages (tagged)
+| Stage | Version | Summary |
+|-------|---------|---------|
+| **Stage 1**: Foundation | v0.1.0 | Project structure, ImGui.NET integration, dark theme, dockable layout, EditorState, Game1 refactor |
+| **Stage 2**: 3D Viewport | v0.2.0 | Orbit camera (Blender-style), grid/gizmo shaders, InputManager, GridRenderer, ViewportPanel with render-to-texture |
+| **Stage 3**: Mesh Core | v0.3.0 | Half-edge mesh data structure, 6 primitive generators, MeshValidator, 38 mesh tests |
+| **Stage 4**: Rendering | v0.4.0 | FlatShading/EdgeOutline/Selection shaders, MeshRenderer, Scene graph, primitive creation from menus |
 
-### 🔲 Remaining Stages (in order)
-| Stage | Key Deliverables |
-|-------|-----------------|
-| **Stage 5**: Selection & Transforms | Ray casting, vertex/edge/face picking, G/R/S tools, gizmo rendering, snapping |
-| **Stage 6**: Mesh Editing | Extrude, loop cut, subdivide, delete, merge, normals, duplicate |
-| **Stage 7**: Undo/Redo | ICommand pattern, command stack, all operations wrapped |
-| **Stage 8**: Texturing | Color palette, single-point UV per face, face color picker |
-| **Stage 9**: File I/O | .tmesh native format, OBJ import/export, glTF/GLB import/export |
-| **Stage 10**: UI Polish | Properties panel, scene hierarchy, toolbar, status bar, menus, context menu |
-| **Stage 11**: Gamepad | Camera/tools/UI via gamepad, configurable keybinds |
-| **Stage 12**: Performance | Batching, buffer optimization, shader profiling for Raspberry Pi |
+### ✅ Completed Stages (untagged, need review + CHANGELOG + tag)
+| Stage | Status | Summary |
+|-------|--------|---------|
+| **Stage 5**: Selection & Transforms | ✅ Committed (6 commits) | Ray math (Möller-Trumbore), RayCaster, SelectionManager, SelectTool/MoveTool/RotateTool/ScaleTool, SelectionRenderer, wired into EditorState. 18 new tests. |
+| **Stage 8**: Texturing | ✅ Committed | PaletteManager (256-color runtime palette), per-face color storage, UVMapper, FaceColorPicker, PalettePanel, MeshRenderer updated for face colors |
+| **Stage 9**: File I/O | ✅ Committed | .tmesh binary format, OBJ import/export, glTF/GLB via SharpGLTF, round-trip tests |
+| **Stage 10**: UI Polish | ✅ Committed | PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, StatusBar, PalettePanel, ProfilerPanel |
+| **Stage 11**: Gamepad | ✅ Committed | GamepadMapping, gamepad camera controls in ViewportPanel, KeyBindConfig with JSON save/load |
+| **Stage 12**: Performance | ✅ Committed | ProfilerPanel (FPS graph, memory), wireframe toggle, buffer invalidation |
 
-### Key Files Created So Far
+### 🔲 Remaining Work
+| Stage | What's Needed |
+|-------|--------------|
+| **Stage 6**: Mesh Editing | Extrude, loop cut, subdivide, delete, merge, normals, duplicate — NOT STARTED |
+| **Stage 7**: Undo/Redo | ICommand pattern, command stack — NOT STARTED |
+| **All completed stages** | Need CHANGELOG.md updates, git tags, and review of agent-generated code for correctness |
+| **Integration** | Stages 8-12 were built in parallel — need integration review to ensure all panels are wired into DockLayout/EditorState/Game1 correctly |
+
+### ⚠️ Next Session Action Items
+1. **Review agent-generated code** for Stages 5, 8, 9, 10, 11, 12 — check for compilation issues and logic correctness
+2. **Update CHANGELOG.md** for all completed stages and add git tags (v0.5.0 through v0.12.0 as appropriate)
+3. **Wire integration** — ensure DockLayout uses the real panels (Properties, Hierarchy, Toolbar, StatusBar, Palette, Profiler)
+4. **Start Stage 6** (Mesh Editing) — this is the next critical feature stage
+5. **Start Stage 7** (Undo/Redo) — depends on Stage 6
+
+### Key Files Created
 ```
 Source/
-├── Game1.cs                          (editor shell)
-├── Core/Mesh/HalfEdgeMesh.cs         (half-edge data structure)
-├── Core/Mesh/Vertex.cs, HalfEdge.cs, Face.cs
-├── Core/Mesh/MeshValidator.cs        (9 integrity checks)
-├── Core/Primitives/PrimitiveFactory.cs (6 primitives)
-├── Editor/EditorState.cs             (central state machine)
-├── Editor/Scene.cs                   (scene graph)
-├── Rendering/Camera.cs               (orbit camera)
-├── Rendering/GridRenderer.cs         (infinite grid)
-├── Rendering/MeshRenderer.cs         (flat shading + edges)
-├── Rendering/VertexFormats.cs        (custom vertex types)
-├── Input/InputManager.cs             (unified input)
-├── UI/IUIBackend.cs                  (swappable UI interface)
-├── UI/ImGuiBackend.cs                (ImGui.NET impl)
-├── UI/Theme.cs                       (33 color tokens + ImGui styling)
-├── UI/DockLayout.cs                  (dockable panel layout + menus)
-└── UI/Panels/ViewportPanel.cs        (3D viewport in ImGui)
+├── Game1.cs                              (editor shell)
+├── Core/Mesh/HalfEdgeMesh.cs             (half-edge data structure)
+├── Core/Mesh/Vertex.cs, HalfEdge.cs, Face.cs, MeshValidator.cs
+├── Core/Primitives/PrimitiveFactory.cs    (6 primitives)
+├── Core/Math/Ray.cs, Intersection.cs      (ray math) [NEW]
+├── Editor/EditorState.cs                  (central state machine)
+├── Editor/Scene.cs                        (scene graph)
+├── Editor/Selection/RayCaster.cs          (picking) [NEW]
+├── Editor/Selection/SelectionManager.cs   (selection tracking) [NEW]
+├── Editor/Tools/ITool.cs, SelectTool.cs, MoveTool.cs, RotateTool.cs, ScaleTool.cs [NEW]
+├── Editor/Texturing/PaletteManager.cs, UVMapper.cs, FaceColorPicker.cs [NEW]
+├── Rendering/Camera.cs, GridRenderer.cs, MeshRenderer.cs, VertexFormats.cs
+├── Rendering/SelectionRenderer.cs         (selection highlights) [NEW]
+├── Input/InputManager.cs, GamepadMapping.cs, KeyBindConfig.cs [NEW]
+├── IO/TinyMeshFormat.cs, ObjExporter.cs, ObjImporter.cs, GltfExporter.cs, GltfImporter.cs [NEW]
+├── UI/IUIBackend.cs, ImGuiBackend.cs, Theme.cs, DockLayout.cs
+└── UI/Panels/ViewportPanel.cs, PropertiesPanel.cs, SceneHierarchyPanel.cs,
+    ToolbarPanel.cs, StatusBar.cs, PalettePanel.cs, ProfilerPanel.cs [NEW]
 
 Content/Assets/Effects/
-├── FlatShading.fx, EdgeOutline.fx, Selection.fx
-├── Grid.fx, Gizmo.fx, Basic.fx
+├── FlatShading.fx, EdgeOutline.fx, Selection.fx, Grid.fx, Gizmo.fx, Basic.fx
 
-Tests/Core/
-├── HalfEdgeMeshTests.cs (25 tests)
-└── PrimitiveFactoryTests.cs (13 tests)
+Tests/ (87 tests total)
+├── Core/HalfEdgeMeshTests.cs (25), PrimitiveFactoryTests.cs (13), RayCastingTests.cs [NEW]
+├── Editor/SelectionTests.cs [NEW]
+└── IO/TinyMeshFormatTests.cs, ObjImportExportTests.cs, GltfImportExportTests.cs [NEW]
 ```
 
 ### To Resume
