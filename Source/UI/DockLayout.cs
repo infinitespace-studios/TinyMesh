@@ -1,24 +1,46 @@
 using System.Numerics;
 using ImGuiNET;
+using MonoGame.ImGuiNet;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
+using TinyMesh.UI.Panels;
 
 namespace TinyMesh.UI;
 
 /// <summary>
-/// Configures the ImGui docking layout and renders placeholder panels
-/// for the TinyMesh 3D modelling editor.
+/// Configures the ImGui docking layout and renders all editor panels.
 /// </summary>
 public static class DockLayout
 {
+    private static float _fps;
+    private static float _fpsTimer;
+    private static int _frameCount;
+
     public static void Render(EditorState editorState)
     {
+        UpdateFps();
+
         ImGui.DockSpaceOverViewport();
 
         RenderMainMenuBar(editorState);
-        RenderProperties();
-        RenderSceneHierarchy();
+        ToolbarPanel.Render(editorState);
+        PropertiesPanel.Render(editorState);
+        SceneHierarchyPanel.Render(editorState.Scene);
         RenderPalette();
+        StatusBar.Render(editorState, _fps);
+        RenderViewportContextMenu(editorState);
+    }
+
+    private static void UpdateFps()
+    {
+        _frameCount++;
+        _fpsTimer += ImGui.GetIO().DeltaTime;
+        if (_fpsTimer >= 0.5f)
+        {
+            _fps = _frameCount / _fpsTimer;
+            _frameCount = 0;
+            _fpsTimer = 0;
+        }
     }
 
     private static void RenderMainMenuBar(EditorState editorState)

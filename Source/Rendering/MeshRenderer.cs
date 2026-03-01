@@ -10,8 +10,17 @@ using TinyMesh.UI;
 
 namespace TinyMesh.Rendering
 {
+    // OpenGL ES 3.0 compatibility notes (Raspberry Pi target):
+    // - No geometry shaders available; all geometry must be submitted as triangles/lines
+    // - Shader profiles vs_3_0/ps_3_0 are used (compatible with GLSL ES 300)
+    // - Avoid advanced blend modes not available in ES 3.0
+    // TODO: Implement object pooling for MeshBuffers to reduce GC pressure on Pi
     public class MeshRenderer : IDisposable
     {
+        /// <summary>
+        /// When false, wireframe edge drawing is skipped for performance.
+        /// </summary>
+        public bool EnableWireframe { get; set; } = true;
         private class MeshBuffers : IDisposable
         {
             public VertexBuffer SolidVB;
@@ -63,15 +72,13 @@ namespace TinyMesh.Rendering
             var solidVertices = new List<VertexPositionNormalColor>();
             var solidIndices = new List<short>();
 
-            var faceColorVec = Theme.MeshFaceDefault;
-            var faceColor = new Color(faceColorVec.X, faceColorVec.Y, faceColorVec.Z, faceColorVec.W);
-
             foreach (var face in mesh.Faces)
             {
                 var verts = face.GetVertices().ToList();
                 if (verts.Count < 3) continue;
 
                 var normal = face.Normal;
+                var faceColor = mesh.GetFaceColor(face);
                 int baseIndex = solidVertices.Count;
 
                 foreach (var v in verts)

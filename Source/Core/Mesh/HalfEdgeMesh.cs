@@ -152,7 +152,9 @@ public class HalfEdgeMesh
         Faces.Remove(f);
         FaceColors.Remove(f.Id);
         FacePaletteUVs.Remove(f.Id);
-    }(Vertex v)
+    }
+
+    public IEnumerable<Vertex> GetVertexNeighbors(Vertex v)
     {
         var visited = new HashSet<int>();
         foreach (var he in HalfEdges)

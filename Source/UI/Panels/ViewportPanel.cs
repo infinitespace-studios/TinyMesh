@@ -124,6 +124,42 @@ public class ViewportPanel : IDisposable
             camera.SetAxisView(AxisView.Top);
         else if (input.IsKeyPressed(Keys.NumPad5))
             camera.ToggleOrthographic();
+
+        // Gamepad camera controls
+        if (input.IsGamepadConnected)
+            HandleGamepadCamera(camera, input);
+    }
+
+    private static void HandleGamepadCamera(Camera camera, InputManager input)
+    {
+        // Left stick → orbit
+        float orbitX = GamepadMapping.ApplyDeadZone(input.LeftStick.X);
+        float orbitY = GamepadMapping.ApplyDeadZone(input.LeftStick.Y);
+        if (orbitX != 0f || orbitY != 0f)
+        {
+            camera.Orbit(
+                -orbitX * GamepadMapping.OrbitSensitivity * OrbitSensitivity,
+                orbitY * GamepadMapping.OrbitSensitivity * OrbitSensitivity);
+        }
+
+        // Right stick → pan
+        float panX = GamepadMapping.ApplyDeadZone(input.RightStick.X);
+        float panY = GamepadMapping.ApplyDeadZone(input.RightStick.Y);
+        if (panX != 0f || panY != 0f)
+        {
+            camera.Pan(
+                -panX * GamepadMapping.PanSensitivity,
+                panY * GamepadMapping.PanSensitivity);
+        }
+
+        // Triggers → zoom (right = in, left = out)
+        float zoomIn = input.RightTrigger;
+        float zoomOut = input.LeftTrigger;
+        float zoomDelta = zoomIn - zoomOut;
+        if (System.MathF.Abs(zoomDelta) > GamepadMapping.StickDeadZone)
+        {
+            camera.Zoom(zoomDelta * GamepadMapping.ZoomSensitivity);
+        }
     }
 
     public void Dispose()

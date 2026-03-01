@@ -2,6 +2,7 @@ using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using TinyMesh.Core.Primitives;
+using TinyMesh.Editor.Texturing;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI.Panels;
@@ -32,6 +33,9 @@ public class EditorState : IDisposable
     public ViewportPanel ViewportPanel { get; private set; }
     public Scene Scene { get; private set; }
     public MeshRenderer MeshRenderer { get; private set; }
+    public PaletteManager PaletteManager { get; private set; }
+    public PalettePanel PalettePanel { get; private set; }
+    public FaceColorPicker FaceColorPicker { get; private set; }
 
     // TODO: Selection state
     // TODO: Tool system reference
@@ -51,6 +55,9 @@ public class EditorState : IDisposable
         ViewportPanel = new ViewportPanel(gd);
         Scene = new Scene();
         MeshRenderer = new MeshRenderer(gd, game.Content);
+        PaletteManager = new PaletteManager(gd);
+        PalettePanel = new PalettePanel();
+        FaceColorPicker = new FaceColorPicker();
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
     }
@@ -90,6 +97,7 @@ public class EditorState : IDisposable
     public void Dispose()
     {
         MeshRenderer?.Dispose();
+        PaletteManager?.Dispose();
         GridRenderer?.Dispose();
         ViewportPanel?.Dispose();
     }
