@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.0] — Stage 3: Core Mesh Data Structure & Primitives
+
+### Added
+- Half-edge mesh data structure (Vertex, HalfEdge, Face, HalfEdgeMesh)
+- O(1) adjacency queries via edge lookup dictionary
+- Vertex/face CRUD, neighbor queries, boundary detection, manifold validation
+- PrimitiveFactory with 6 generators: Cube, Plane, UV Sphere, Cylinder, Cone, Torus
+- All primitives output valid HalfEdgeMesh with CCW winding and computed normals
+- MeshValidator with 9 integrity checks and duplicate vertex repair
+- 38 unit tests for mesh data structure and primitive generation (50 total)
+
 ## [0.2.0] — Stage 2: 3D Viewport & Camera System
 
 ### Added
