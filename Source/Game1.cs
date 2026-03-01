@@ -69,7 +69,7 @@ public class Game1 : Game
 
     private void DrawUI()
     {
-        DockLayout.Render();
+        DockLayout.Render(_editorState);
 
         var imGuiBackend = _uiBackend as ImGuiBackend;
         if (imGuiBackend != null)

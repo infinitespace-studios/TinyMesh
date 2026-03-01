@@ -1,5 +1,7 @@
 using System.Numerics;
 using ImGuiNET;
+using TinyMesh.Core.Primitives;
+using TinyMesh.Editor;
 
 namespace TinyMesh.UI;
 
@@ -9,17 +11,17 @@ namespace TinyMesh.UI;
 /// </summary>
 public static class DockLayout
 {
-    public static void Render()
+    public static void Render(EditorState editorState)
     {
         ImGui.DockSpaceOverViewport();
 
-        RenderMainMenuBar();
+        RenderMainMenuBar(editorState);
         RenderProperties();
         RenderSceneHierarchy();
         RenderPalette();
     }
 
-    private static void RenderMainMenuBar()
+    private static void RenderMainMenuBar(EditorState editorState)
     {
         if (!ImGui.BeginMainMenuBar())
             return;
@@ -50,12 +52,18 @@ public static class DockLayout
         {
             if (ImGui.BeginMenu("Add Primitive"))
             {
-                ImGui.MenuItem("Cube");
-                ImGui.MenuItem("Sphere");
-                ImGui.MenuItem("Cylinder");
-                ImGui.MenuItem("Plane");
-                ImGui.MenuItem("Cone");
-                ImGui.MenuItem("Torus");
+                if (ImGui.MenuItem("Cube"))
+                    editorState.Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
+                if (ImGui.MenuItem("Sphere"))
+                    editorState.Scene.AddObject("Sphere", PrimitiveFactory.CreateUVSphere());
+                if (ImGui.MenuItem("Cylinder"))
+                    editorState.Scene.AddObject("Cylinder", PrimitiveFactory.CreateCylinder());
+                if (ImGui.MenuItem("Plane"))
+                    editorState.Scene.AddObject("Plane", PrimitiveFactory.CreatePlane());
+                if (ImGui.MenuItem("Cone"))
+                    editorState.Scene.AddObject("Cone", PrimitiveFactory.CreateCone());
+                if (ImGui.MenuItem("Torus"))
+                    editorState.Scene.AddObject("Torus", PrimitiveFactory.CreateTorus());
                 ImGui.EndMenu();
             }
             ImGui.Separator();

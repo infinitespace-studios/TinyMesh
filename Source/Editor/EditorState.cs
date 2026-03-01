@@ -1,6 +1,7 @@
 using System;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using TinyMesh.Core.Primitives;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI.Panels;
@@ -29,8 +30,9 @@ public class EditorState : IDisposable
     public InputManager InputManager { get; private set; }
     public GridRenderer GridRenderer { get; private set; }
     public ViewportPanel ViewportPanel { get; private set; }
+    public Scene Scene { get; private set; }
+    public MeshRenderer MeshRenderer { get; private set; }
 
-    // TODO: Scene reference
     // TODO: Selection state
     // TODO: Tool system reference
 
@@ -47,6 +49,10 @@ public class EditorState : IDisposable
         Camera = new Camera(aspect);
         GridRenderer = new GridRenderer(gd, game.Content);
         ViewportPanel = new ViewportPanel(gd);
+        Scene = new Scene();
+        MeshRenderer = new MeshRenderer(gd, game.Content);
+
+        Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
     }
 
     public void Update(GameTime gameTime)
@@ -76,12 +82,14 @@ public class EditorState : IDisposable
 
         ViewportPanel.Begin(gd);
         GridRenderer.Draw(Camera);
-        // TODO: Draw scene objects and gizmos
+        MeshRenderer.DrawScene(Scene, Camera);
+        // TODO: Draw gizmos
         ViewportPanel.End(gd);
     }
 
     public void Dispose()
     {
+        MeshRenderer?.Dispose();
         GridRenderer?.Dispose();
         ViewportPanel?.Dispose();
     }
