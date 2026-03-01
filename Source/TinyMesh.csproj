@@ -24,7 +24,14 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.5-preview.*" />
+    <PackageReference Include="MonoGame.ImGuiNet" Version="*" />
     <!-- <PackageReference Include="MonoGame.Content.Builder.Task" Version="3.8.5-preview.*" /> -->
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Explicit reference needed: MonoGame.ImGuiNet NuGet package has DLL at root instead of lib/ -->
+    <Reference Include="Monogame.ImGuiNet">
+      <HintPath>$(NuGetPackageRoot)/monogame.imguinet/1.0.5/Monogame.ImGuiNet.dll</HintPath>
+    </Reference>
   </ItemGroup>
   <ItemGroup>
     <!-- <MonoGameContentReference Include="..\Content\Assets\Content.mgcb" /> -->

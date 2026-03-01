@@ -1,0 +1,51 @@
+using System;
+using Microsoft.Xna.Framework;
+using MonoGame.ImGuiNet;
+using ImGuiNET;
+
+namespace TinyMesh.UI;
+
+/// <summary>
+/// ImGui backend implementation using MonoGame.ImGuiNet.
+/// Manages the ImGui renderer lifecycle and input capture state.
+/// </summary>
+public class ImGuiBackend : IUIBackend, IDisposable
+{
+    private ImGuiRenderer _imGuiRenderer;
+    private Game _game;
+
+    /// <inheritdoc />
+    public bool WantsCaptureKeyboard => ImGui.GetIO().WantCaptureKeyboard;
+
+    /// <inheritdoc />
+    public bool WantsCaptureMouse => ImGui.GetIO().WantCaptureMouse;
+
+    /// <inheritdoc />
+    public void Initialize(Game game)
+    {
+        _game = game;
+        _imGuiRenderer = new ImGuiRenderer(game);
+        _imGuiRenderer.RebuildFontAtlas();
+    }
+
+    /// <inheritdoc />
+    public void BeginFrame(GameTime gameTime)
+    {
+        _imGuiRenderer.BeforeLayout(gameTime);
+    }
+
+    /// <inheritdoc />
+    public void EndFrame()
+    {
+        _imGuiRenderer.AfterLayout();
+    }
+
+    /// <summary>
+    /// Disposes the ImGui renderer and releases associated resources.
+    /// </summary>
+    public void Dispose()
+    {
+        _imGuiRenderer = null;
+        _game = null;
+    }
+}
