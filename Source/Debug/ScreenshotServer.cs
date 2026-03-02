@@ -31,7 +31,6 @@ public class DebugServer : IDisposable
     private volatile bool _running;
     private HttpListenerContext _pendingScreenshotContext;
     private readonly object _screenshotLock = new();
-    private RenderTarget2D _captureTarget;
     private int _screenshotCounter;
 
     // Command queue — filled by HTTP thread, drained by game thread
@@ -160,33 +159,23 @@ public class DebugServer : IDisposable
 
     #region Screenshot capture
 
+    /// <summary>
+    /// Call at the START of Draw. When a screenshot is requested, sets a flag
+    /// so EndCapture knows to read back the backbuffer.
+    /// </summary>
     public void BeginCapture()
     {
-        if (!_screenshotRequested) return;
-
-        int w = _graphicsDevice.PresentationParameters.BackBufferWidth;
-        int h = _graphicsDevice.PresentationParameters.BackBufferHeight;
-
-        if (_captureTarget == null || _captureTarget.Width != w || _captureTarget.Height != h)
-        {
-            _captureTarget?.Dispose();
-            _captureTarget = new RenderTarget2D(_graphicsDevice, w, h,
-                false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
-        }
-
-        _graphicsDevice.SetRenderTarget(_captureTarget);
+        // Nothing to set up — we read the backbuffer after rendering
     }
 
+    /// <summary>
+    /// Call at the END of Draw, after all rendering (including ImGui) has been
+    /// flushed to the backbuffer. Reads back the backbuffer pixels and sends PNG.
+    /// </summary>
     public void EndCapture(SpriteBatch spriteBatch)
     {
         if (!_screenshotRequested) return;
         _screenshotRequested = false;
-
-        _graphicsDevice.SetRenderTarget(null);
-
-        spriteBatch.Begin(SpriteSortMode.Immediate, BlendState.Opaque);
-        spriteBatch.Draw(_captureTarget, _captureTarget.Bounds, Color.White);
-        spriteBatch.End();
 
         _screenshotCounter++;
         HttpListenerContext ctx;
@@ -200,8 +189,18 @@ public class DebugServer : IDisposable
         {
             try
             {
+                int w = _graphicsDevice.PresentationParameters.BackBufferWidth;
+                int h = _graphicsDevice.PresentationParameters.BackBufferHeight;
+
+                // Read the backbuffer into a Texture2D
+                var colorData = new Color[w * h];
+                _graphicsDevice.GetBackBufferData(colorData);
+
+                using var tex = new Texture2D(_graphicsDevice, w, h);
+                tex.SetData(colorData);
+
                 using var ms = new MemoryStream();
-                _captureTarget.SaveAsPng(ms, _captureTarget.Width, _captureTarget.Height);
+                tex.SaveAsPng(ms, w, h);
                 var pngBytes = ms.ToArray();
 
                 ctx.Response.ContentType = "image/png";
@@ -240,7 +239,6 @@ public class DebugServer : IDisposable
         _running = false;
         _listener.Stop();
         _listener.Close();
-        _captureTarget?.Dispose();
     }
 }
 
