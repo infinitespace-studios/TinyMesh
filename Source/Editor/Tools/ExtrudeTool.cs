@@ -70,13 +70,15 @@ public class ExtrudeTool : ITool
             return;
         }
 
-        // Mouse movement extrudes along face normal (up or right = outward)
-        float delta = (-input.MouseDelta.Y + input.MouseDelta.X) * 0.002f * camera.Distance;
-        if (MathF.Abs(delta) > 0f)
+        // Move extruded vertices in camera-relative direction of mouse movement
+        var mouseDelta = input.MouseDelta;
+        if (mouseDelta.LengthSquared() > 0f)
         {
-            _extrudeDistance += delta;
-            Vector3 movement = _extrudeNormal * delta;
-
+            float sensitivity = 0.002f * camera.Distance;
+            Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+            Vector3 up = Vector3.Cross(right, forward);
+            Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
             foreach (var v in mesh.Vertices)
             {
                 if (_extrudedVertexIds.Contains(v.Id))
