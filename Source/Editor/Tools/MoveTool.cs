@@ -74,7 +74,7 @@ public class MoveTool : ITool
         var mouseDelta = input.MouseDelta;
         if (mouseDelta.LengthSquared() > 0f)
         {
-            float sensitivity = 0.01f * camera.Distance;
+            float sensitivity = 0.002f * camera.Distance;
             Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
             Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
             Vector3 up = Vector3.Cross(right, forward);

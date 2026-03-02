@@ -132,7 +132,7 @@ public class SelectionRenderer : IDisposable
     private void DrawAllEdgeHighlights(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)
     {
         var vertices = new List<VertexPositionColor>();
-        var unselectedColor = new Color(0.5f, 0.55f, 0.75f, 0.75f);
+        var unselectedColor = new Color(0.55f, 0.6f, 0.8f, 0.85f);
         var selectedColor = new Color(Theme.SelectEdge.X, Theme.SelectEdge.Y, Theme.SelectEdge.Z, Theme.SelectEdge.W);
         var visited = new HashSet<(int, int)>();
 
@@ -172,54 +172,46 @@ public class SelectionRenderer : IDisposable
 
     private void DrawAllFaceOverlay(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)
     {
+        // Draw wireframe edges colored by face selection — no full-face tint
         var vertices = new List<VertexPositionColor>();
-        var indices = new List<short>();
-        var unselColor = new Color(0.3f, 0.4f, 0.7f, 0.08f);
-        var selColor = new Color(Theme.SelectFace.X, Theme.SelectFace.Y, Theme.SelectFace.Z, Theme.SelectFace.W);
+        var unselColor = new Color(0.45f, 0.5f, 0.7f, 0.5f);
+        var selColor = new Color(Theme.SelectFace.X, Theme.SelectFace.Y, Theme.SelectFace.Z, 0.9f);
+        var visited = new HashSet<(int, int)>();
 
-        int offset = 0;
-        foreach (var face in mesh.Faces)
+        foreach (var he in mesh.HalfEdges)
         {
-            var verts = face.GetVertices().ToList();
-            if (verts.Count < 3) continue;
+            var dest = he.Destination;
+            if (dest == null) continue;
 
-            var color = selection.SelectedFaceIds.Contains(face.Id) ? selColor : unselColor;
-            foreach (var v in verts)
-                vertices.Add(new VertexPositionColor(v.Position, color));
+            int a = System.Math.Min(he.Origin.Id, dest.Id);
+            int b = System.Math.Max(he.Origin.Id, dest.Id);
+            if (!visited.Add((a, b))) continue;
 
-            for (int i = 1; i < verts.Count - 1; i++)
-            {
-                indices.Add((short)offset);
-                indices.Add((short)(offset + i));
-                indices.Add((short)(offset + i + 1));
-            }
-            offset += verts.Count;
+            bool adjSelected = (he.Face != null && selection.SelectedFaceIds.Contains(he.Face.Id))
+                || (he.Twin?.Face != null && selection.SelectedFaceIds.Contains(he.Twin.Face.Id));
+            var color = adjSelected ? selColor : unselColor;
+
+            vertices.Add(new VertexPositionColor(he.Origin.Position, color));
+            vertices.Add(new VertexPositionColor(dest.Position, color));
         }
 
-        if (indices.Count == 0) return;
+        if (vertices.Count < 2) return;
 
-        gd.DepthStencilState = DepthStencilState.DepthRead;
-        gd.RasterizerState = NoCullRasterizer;
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = WireRasterizer;
         gd.BlendState = BlendState.AlphaBlend;
 
         var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
         vb.SetData(vertices.ToArray());
-        var ib = new IndexBuffer(gd, typeof(short), indices.Count, BufferUsage.WriteOnly);
-        ib.SetData(indices.ToArray());
-
         gd.SetVertexBuffer(vb);
-        gd.Indices = ib;
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, indices.Count / 3);
+            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
         }
 
         vb.Dispose();
-        ib.Dispose();
-
-        gd.DepthStencilState = DepthStencilState.Default;
         gd.BlendState = BlendState.Opaque;
     }
 
