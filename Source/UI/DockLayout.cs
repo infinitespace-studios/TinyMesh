@@ -34,7 +34,27 @@ public static class DockLayout
         SceneHierarchyPanel.Render(editorState.Scene);
 
         if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
+        {
+            // Wire load palette callback to use file dialog
+            editorState.PalettePanel.OnLoadPaletteRequested ??= () =>
+            {
+                _fileDialog.OpenDialog(FileDialog.DialogMode.Open, "Load Palette",
+                    "*.png", ".png", path =>
+                    {
+                        try
+                        {
+                            editorState.PaletteManager.LoadCustomPalette(path,
+                                editorState.PaletteManager.PaletteTexture.GraphicsDevice);
+                            editorState.PalettePanel.InvalidateTexture();
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Load palette failed: {ex.Message}");
+                        }
+                    });
+            };
             editorState.PalettePanel.Render(editorState.PaletteManager, imGuiRenderer);
+        }
         else
             RenderPalette();
 

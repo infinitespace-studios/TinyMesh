@@ -16,6 +16,12 @@ public class PalettePanel
     public bool HasSelection { get; private set; }
     public Microsoft.Xna.Framework.Vector2 SelectedPaletteUV { get; private set; }
 
+    /// <summary>Callback invoked when the user clicks "Apply to Selection".</summary>
+    public Action OnColorApplied { get; set; }
+
+    /// <summary>Callback invoked when the user clicks "Load Palette".</summary>
+    public Action OnLoadPaletteRequested { get; set; }
+
     private IntPtr _paletteTextureId;
     private bool _textureBound;
     private int _selectedX;
@@ -72,10 +78,22 @@ public class PalettePanel
                 SelectedColor.R / 255f, SelectedColor.G / 255f,
                 SelectedColor.B / 255f, SelectedColor.A / 255f);
             ImGui.ColorButton("##selected", colorVec, ImGuiColorEditFlags.None, new Vector2(32, 32));
+
+            ImGui.Spacing();
+            if (ImGui.Button("Apply to Selection"))
+            {
+                OnColorApplied?.Invoke();
+            }
         }
         else
         {
             ImGui.Text("Click palette to select a color.");
+        }
+
+        ImGui.Separator();
+        if (ImGui.Button("Load Palette"))
+        {
+            OnLoadPaletteRequested?.Invoke();
         }
 
         ImGui.End();

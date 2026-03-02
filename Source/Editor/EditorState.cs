@@ -87,6 +87,7 @@ public class EditorState : IDisposable
         MeshRenderer = new MeshRenderer(gd, game.Content);
         PaletteManager = new PaletteManager(gd);
         PalettePanel = new PalettePanel();
+        PalettePanel.OnColorApplied = ApplyPaletteColor;
         FaceColorPicker = new FaceColorPicker();
         SelectionManager = new SelectionManager();
         SelectionRenderer = new SelectionRenderer(gd);
@@ -435,6 +436,53 @@ public class EditorState : IDisposable
         }
 
         ViewportPanel.End(gd);
+    }
+
+    /// <summary>
+    /// Apply the currently selected palette color to the appropriate faces.
+    /// In Object mode: paints all faces of the active object.
+    /// In Edit/Face mode: paints only the selected faces.
+    /// </summary>
+    public void ApplyPaletteColor()
+    {
+        if (!PalettePanel.HasSelection)
+            return;
+
+        var active = Scene.ActiveObject;
+        if (active?.Mesh == null)
+            return;
+
+        var mesh = active.Mesh;
+        var color = new Color(
+            PalettePanel.SelectedColor.R,
+            PalettePanel.SelectedColor.G,
+            PalettePanel.SelectedColor.B,
+            PalettePanel.SelectedColor.A);
+        var paletteUV = new Vector2(PalettePanel.SelectedPaletteUV.X, PalettePanel.SelectedPaletteUV.Y);
+
+        List<Face> targetFaces;
+
+        if (CurrentMode == EditorMode.Object)
+        {
+            // Object mode: paint all faces
+            targetFaces = new List<Face>(mesh.Faces);
+        }
+        else if (CurrentMode == EditorMode.Edit && CurrentEditMode == EditMode.Face)
+        {
+            // Face mode: paint selected faces
+            targetFaces = new List<Face>(SelectionManager.GetSelectedFaces(mesh));
+        }
+        else
+        {
+            return;
+        }
+
+        if (targetFaces.Count == 0)
+            return;
+
+        var cmd = new PaintCommand(mesh, targetFaces, color, paletteUV);
+        CommandStack.Execute(cmd);
+        MeshRenderer.MarkDirty(active);
     }
 
     public void Dispose()
