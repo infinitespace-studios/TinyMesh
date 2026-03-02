@@ -55,6 +55,7 @@ public class ViewportPanel : IDisposable
     public void RenderImGui(ImGuiRenderer imGuiRenderer)
     {
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, NumVector2.Zero);
+        ImGui.SetNextWindowSize(new NumVector2(800, 600), ImGuiCond.FirstUseEver);
         ImGui.Begin("Viewport",
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
 

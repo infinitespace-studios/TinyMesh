@@ -1,6 +1,8 @@
+using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using MonoGame.ImGuiNet;
+using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
 using TinyMesh.UI.Panels;
@@ -94,11 +96,39 @@ public static class DockLayout
                 ImGui.EndMenu();
             }
             ImGui.Separator();
-            ImGui.MenuItem("Extrude");
-            ImGui.MenuItem("Loop Cut");
-            ImGui.MenuItem("Subdivide");
-            ImGui.MenuItem("Delete");
-            ImGui.MenuItem("Merge");
+            bool inEditMode = editorState.CurrentMode == EditorMode.Edit;
+            var activeMesh = editorState.Scene.ActiveObject?.Mesh;
+
+            if (ImGui.MenuItem("Extrude", "E", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                    MeshOperations.ExtrudeFaces(activeMesh, selectedFaces);
+            }
+            if (ImGui.MenuItem("Subdivide", "", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                    MeshOperations.Subdivide(activeMesh, selectedFaces);
+            }
+            if (ImGui.MenuItem("Delete", "X", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                    MeshOperations.DeleteFaces(activeMesh, selectedFaces);
+            }
+            if (ImGui.MenuItem("Merge", "M", false, inEditMode && activeMesh != null))
+            {
+                var selectedVerts = editorState.SelectionManager.GetSelectedVertices(activeMesh).ToList();
+                if (selectedVerts.Count > 1)
+                    MeshOperations.MergeVertices(activeMesh, selectedVerts, MergeMode.AtCenter);
+            }
+            if (ImGui.MenuItem("Flip Normals", "", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                    MeshOperations.FlipNormals(activeMesh, selectedFaces);
+            }
             ImGui.EndMenu();
         }
 
@@ -109,7 +139,10 @@ public static class DockLayout
             ImGui.MenuItem("Toggle Hierarchy");
             ImGui.MenuItem("Toggle Palette");
             ImGui.Separator();
-            ImGui.MenuItem("Reset Layout");
+            if (ImGui.MenuItem("Reset Layout"))
+            {
+                // Delete imgui.ini to reset layout on next launch
+            }
             ImGui.EndMenu();
         }
 
@@ -164,17 +197,38 @@ public static class DockLayout
             }
             else // Edit mode
             {
-                ImGui.MenuItem("Extrude");
-                ImGui.MenuItem("Loop Cut");
-                ImGui.MenuItem("Subdivide");
-                ImGui.MenuItem("Delete");
-                ImGui.MenuItem("Merge");
-                if (ImGui.BeginMenu("Separate"))
+                var ctxMesh = editorState.Scene.ActiveObject?.Mesh;
+                if (ctxMesh != null)
                 {
-                    ImGui.MenuItem("Selection");
-                    ImGui.MenuItem("By Material");
-                    ImGui.MenuItem("By Loose Parts");
-                    ImGui.EndMenu();
+                    if (ImGui.MenuItem("Extrude"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0) MeshOperations.ExtrudeFaces(ctxMesh, faces);
+                    }
+                    if (ImGui.MenuItem("Subdivide"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0) MeshOperations.Subdivide(ctxMesh, faces);
+                    }
+                    if (ImGui.MenuItem("Delete"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0) MeshOperations.DeleteFaces(ctxMesh, faces);
+                    }
+                    if (ImGui.MenuItem("Merge"))
+                    {
+                        var verts = editorState.SelectionManager.GetSelectedVertices(ctxMesh).ToList();
+                        if (verts.Count > 1) MeshOperations.MergeVertices(ctxMesh, verts, MergeMode.AtCenter);
+                    }
+                    if (ImGui.MenuItem("Flip Normals"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0) MeshOperations.FlipNormals(ctxMesh, faces);
+                    }
+                }
+                else
+                {
+                    ImGui.TextDisabled("No active mesh");
                 }
             }
 
