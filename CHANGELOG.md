@@ -14,7 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Loop Cut wired to Mesh menu and context menu (Ctrl+R)
 - Duplicate wired to Mesh menu and context menu (Shift+D)
 - Object mode: left-click selects scene objects via raycasting
-- Object mode: G key moves selected object (click to confirm, Esc to cancel)
+- Object mode: G/R/S transforms with confirm/cancel
+- Object mode: X/Y/Z axis lock and Shift+X/Y/Z plane lock during transforms
+- Selected object wireframe highlight (accent color)
+- Edit mode visual indicators: vertex dots and edge highlights per sub-mode
+- 3-axis transform gizmo at active object position (no depth test, constant screen size)
+- GizmoRenderer with active axis brightening during constrained transforms
+- Edit mode tools (Move/Rotate/Scale) support Shift+X/Y/Z plane constraints
 
 ### Changed
 - 3D viewport renders directly to backbuffer (fills entire window)

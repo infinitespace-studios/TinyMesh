@@ -25,6 +25,14 @@
 |---------|--------|---------|
 | **Debug Server** | ✅ Committed | HTTP debug server on `localhost:9823` — screenshot capture, 35 remote commands, status endpoint. See `.copilot/skills/debug_ui/SKILL.md` |
 
+### ✅ Post-Stage Enhancements
+| Feature | Status | Summary |
+|---------|--------|---------|
+| **Fullscreen viewport** | ✅ Committed | 3D renders to backbuffer, ImGui overlays on top, toolbar docked left |
+| **Object mode transforms** | ✅ Committed | Click-to-select, G/R/S with confirm/cancel, sensitivity tuning |
+| **Visual feedback** | ✅ Committed | Selected object highlight, edit mode indicators, 3-axis gizmo |
+| **Axis constraints** | ✅ Committed | Object mode X/Y/Z lock + Shift+axis exclusion, edit mode Shift+axis |
+
 ### 🔲 Remaining Work
 | Task | What's Needed |
 |------|--------------|
