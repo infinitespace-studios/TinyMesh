@@ -20,12 +20,12 @@ public static class PrimitiveFactory
         var v6 = mesh.AddVertex(new Vector3( w,  h,  d));
         var v7 = mesh.AddVertex(new Vector3(-w,  h,  d));
 
-        mesh.AddFace(v4, v5, v6, v7); // front  (+Z)
-        mesh.AddFace(v1, v0, v3, v2); // back   (-Z)
-        mesh.AddFace(v5, v1, v2, v6); // right  (+X)
-        mesh.AddFace(v0, v4, v7, v3); // left   (-X)
-        mesh.AddFace(v3, v7, v6, v2); // top    (+Y)
-        mesh.AddFace(v0, v1, v5, v4); // bottom (-Y)
+        mesh.AddFace(v7, v6, v5, v4); // front  (+Z)
+        mesh.AddFace(v2, v3, v0, v1); // back   (-Z)
+        mesh.AddFace(v6, v2, v1, v5); // right  (+X)
+        mesh.AddFace(v3, v7, v4, v0); // left   (-X)
+        mesh.AddFace(v2, v6, v7, v3); // top    (+Y)
+        mesh.AddFace(v4, v5, v1, v0); // bottom (-Y)
 
         mesh.RecalculateNormals();
         return mesh;
@@ -57,8 +57,8 @@ public static class PrimitiveFactory
                 var br = verts[j * cols + i + 1];
                 var tr = verts[(j + 1) * cols + i + 1];
                 var tl = verts[(j + 1) * cols + i];
-                // CCW when viewed from +Y: bl → tl → tr → br
-                mesh.AddFace(bl, tl, tr, br);
+                // CW when viewed from +Y: bl → br → tr → tl
+                mesh.AddFace(bl, br, tr, tl);
             }
         }
 
@@ -97,7 +97,7 @@ public static class PrimitiveFactory
         for (int j = 0; j < segments; j++)
         {
             int next = (j + 1) % segments;
-            mesh.AddFace(topPole, ringVerts[0][next], ringVerts[0][j]);
+            mesh.AddFace(topPole, ringVerts[0][j], ringVerts[0][next]);
         }
 
         // Middle band quads
@@ -106,8 +106,8 @@ public static class PrimitiveFactory
             for (int j = 0; j < segments; j++)
             {
                 int next = (j + 1) % segments;
-                mesh.AddFace(ringVerts[i][j], ringVerts[i][next],
-                             ringVerts[i + 1][next], ringVerts[i + 1][j]);
+                mesh.AddFace(ringVerts[i][j], ringVerts[i + 1][j],
+                             ringVerts[i + 1][next], ringVerts[i][next]);
             }
         }
 
@@ -116,7 +116,7 @@ public static class PrimitiveFactory
         for (int j = 0; j < segments; j++)
         {
             int next = (j + 1) % segments;
-            mesh.AddFace(bottomPole, ringVerts[last][j], ringVerts[last][next]);
+            mesh.AddFace(bottomPole, ringVerts[last][next], ringVerts[last][j]);
         }
 
         mesh.RecalculateNormals();
@@ -144,19 +144,19 @@ public static class PrimitiveFactory
         for (int j = 0; j < segments; j++)
         {
             int next = (j + 1) % segments;
-            mesh.AddFace(top[j], top[next], bottom[next], bottom[j]);
+            mesh.AddFace(bottom[j], bottom[next], top[next], top[j]);
         }
 
         if (capped)
         {
-            // Top cap: reversed order for +Y normal
-            var topCap = new Vertex[segments];
-            for (int j = 0; j < segments; j++)
-                topCap[j] = top[segments - 1 - j];
-            mesh.AddFace(topCap);
+            // Top cap: natural order for +Y normal (CW from above)
+            mesh.AddFace(top);
 
-            // Bottom cap: natural order for -Y normal
-            mesh.AddFace(bottom);
+            // Bottom cap: reversed order for -Y normal (CW from below)
+            var bottomCap = new Vertex[segments];
+            for (int j = 0; j < segments; j++)
+                bottomCap[j] = bottom[segments - 1 - j];
+            mesh.AddFace(bottomCap);
         }
 
         mesh.RecalculateNormals();
@@ -183,13 +183,16 @@ public static class PrimitiveFactory
         for (int j = 0; j < segments; j++)
         {
             int next = (j + 1) % segments;
-            mesh.AddFace(apex, bottom[next], bottom[j]);
+            mesh.AddFace(apex, bottom[j], bottom[next]);
         }
 
         if (capped)
         {
-            // Bottom cap: natural order for -Y normal
-            mesh.AddFace(bottom);
+            // Bottom cap: reversed order for -Y normal (CW from below)
+            var bottomCap = new Vertex[segments];
+            for (int j = 0; j < segments; j++)
+                bottomCap[j] = bottom[segments - 1 - j];
+            mesh.AddFace(bottomCap);
         }
 
         mesh.RecalculateNormals();
@@ -226,8 +229,8 @@ public static class PrimitiveFactory
             for (int j = 0; j < minorSegments; j++)
             {
                 int nextJ = (j + 1) % minorSegments;
-                mesh.AddFace(verts[i][j], verts[i][nextJ],
-                             verts[nextI][nextJ], verts[nextI][j]);
+                mesh.AddFace(verts[nextI][j], verts[nextI][nextJ],
+                             verts[i][nextJ], verts[i][j]);
             }
         }
 

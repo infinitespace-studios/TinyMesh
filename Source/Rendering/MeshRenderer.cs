@@ -175,13 +175,14 @@ namespace TinyMesh.Rendering
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
                     _graphicsDevice.Indices = buffers.SolidIB;
 
-                    _flatShadingEffect.Parameters["World"].SetValue(obj.Transform);
-                    _flatShadingEffect.Parameters["View"].SetValue(camera.View);
-                    _flatShadingEffect.Parameters["Projection"].SetValue(camera.Projection);
-                    _flatShadingEffect.Parameters["LightDirection"].SetValue(new Vector3(0.4f, 0.7f, 0.5f));
-                    _flatShadingEffect.Parameters["AmbientIntensity"].SetValue(0.25f);
-                    if (PaletteTexture != null)
-                        _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
+                    _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
+                    _flatShadingEffect.Parameters["View"]?.SetValue(camera.View);
+                    _flatShadingEffect.Parameters["Projection"]?.SetValue(camera.Projection);
+                    _flatShadingEffect.Parameters["LightDirection"]?.SetValue(new Vector3(0.4f, 0.7f, 0.5f));
+                    _flatShadingEffect.Parameters["AmbientIntensity"]?.SetValue(0.25f);
+                    _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(1, 1, 1, 1));
+                    _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
+                    _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
@@ -190,12 +191,6 @@ namespace TinyMesh.Rendering
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
                     {
                         pass.Apply();
-                        // Bind palette texture after pass.Apply to ensure it isn't overwritten
-                        if (PaletteTexture != null)
-                        {
-                            _graphicsDevice.Textures[0] = PaletteTexture;
-                            _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
-                        }
                         _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
                 }
