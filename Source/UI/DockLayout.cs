@@ -27,8 +27,6 @@ public static class DockLayout
     {
         UpdateFps();
 
-        ImGui.DockSpaceOverViewport();
-
         RenderMainMenuBar(editorState);
         ToolbarPanel.Render(editorState);
         PropertiesPanel.Render(editorState);

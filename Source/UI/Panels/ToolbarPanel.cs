@@ -17,8 +17,11 @@ public static class ToolbarPanel
 
     public static void Render(EditorState editorState)
     {
+        // Pin toolbar to left edge, below menu bar
+        ImGui.SetNextWindowPos(new Vector2(0, 22), ImGuiCond.Always);
         ImGui.SetNextWindowSizeConstraints(new Vector2(ToolbarWidth, 200), new Vector2(ToolbarWidth, float.MaxValue));
-        ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize);
+        ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
+            | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse);
 
         ImGui.TextColored(Theme.TextMuted, "MODE");
         ImGui.Separator();

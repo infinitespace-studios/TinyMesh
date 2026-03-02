@@ -3,7 +3,6 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using ImGuiNET;
-using MonoGame.ImGuiNet;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 
@@ -11,35 +10,39 @@ using NumVector2 = System.Numerics.Vector2;
 
 namespace TinyMesh.UI.Panels;
 
+/// <summary>
+/// Manages the 3D viewport. Renders directly to the backbuffer (fullscreen).
+/// ImGui panels overlay on top.
+/// </summary>
 public class ViewportPanel : IDisposable
 {
     private readonly GraphicsDevice _graphicsDevice;
-    private RenderTarget2D _renderTarget;
-    private IntPtr _renderTargetImGuiBinding;
-    private bool _isHovered;
-    private bool _isFocused;
     private NumVector2 _viewportSize;
 
-    // Camera input sensitivity
     private const float OrbitSensitivity = 0.005f;
     private const float PanSensitivity = 0.02f;
     private const float ZoomSensitivity = 0.01f;
 
-    public bool IsHovered => _isHovered;
-    public bool IsFocused => _isFocused;
     public NumVector2 ViewportSize => _viewportSize;
-    public RenderTarget2D RenderTarget => _renderTarget;
 
     public ViewportPanel(GraphicsDevice graphicsDevice)
     {
         _graphicsDevice = graphicsDevice;
-        _renderTarget = new RenderTarget2D(graphicsDevice, 800, 600,
-            false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
+        UpdateSize();
+    }
+
+    public void UpdateSize()
+    {
+        var vp = _graphicsDevice.Viewport;
+        _viewportSize = new NumVector2(vp.Width, vp.Height);
     }
 
     public void Begin(GraphicsDevice gd)
     {
-        gd.SetRenderTarget(_renderTarget);
+        // Render directly to backbuffer — ensure clean state
+        gd.SetRenderTarget(null);
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.BlendState = BlendState.Opaque;
         gd.Clear(new Color(
             Theme.ViewportBg.X,
             Theme.ViewportBg.Y,
@@ -49,50 +52,18 @@ public class ViewportPanel : IDisposable
 
     public void End(GraphicsDevice gd)
     {
-        gd.SetRenderTarget(null);
+        // No-op: backbuffer rendering needs no finalization
     }
 
-    public void RenderImGui(ImGuiRenderer imGuiRenderer)
+    public Viewport GetViewport()
     {
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, NumVector2.Zero);
-        ImGui.SetNextWindowSize(new NumVector2(800, 600), ImGuiCond.FirstUseEver);
-        ImGui.Begin("Viewport",
-            ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
-
-        var contentSize = ImGui.GetContentRegionAvail();
-
-        if (contentSize.X > 0 && contentSize.Y > 0 &&
-            (contentSize.X != _viewportSize.X || contentSize.Y != _viewportSize.Y))
-        {
-            _viewportSize = contentSize;
-
-            // Unbind the old texture before disposing
-            if (_renderTargetImGuiBinding != IntPtr.Zero)
-                imGuiRenderer.UnbindTexture(_renderTargetImGuiBinding);
-
-            _renderTarget.Dispose();
-            _renderTarget = new RenderTarget2D(_graphicsDevice,
-                (int)contentSize.X, (int)contentSize.Y,
-                false, SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
-
-            _renderTargetImGuiBinding = imGuiRenderer.BindTexture(_renderTarget);
-        }
-
-        if (_renderTargetImGuiBinding == IntPtr.Zero)
-            _renderTargetImGuiBinding = imGuiRenderer.BindTexture(_renderTarget);
-
-        ImGui.Image(_renderTargetImGuiBinding, contentSize);
-
-        _isHovered = ImGui.IsWindowHovered();
-        _isFocused = ImGui.IsWindowFocused();
-
-        ImGui.End();
-        ImGui.PopStyleVar();
+        return _graphicsDevice.Viewport;
     }
 
     public void HandleCameraInput(Camera camera, InputManager input)
     {
-        if (!_isHovered && !_isFocused)
+        // Don't handle camera input when ImGui wants the mouse
+        if (ImGui.GetIO().WantCaptureMouse)
             return;
 
         // MMB drag: orbit or pan
@@ -133,7 +104,6 @@ public class ViewportPanel : IDisposable
 
     private static void HandleGamepadCamera(Camera camera, InputManager input)
     {
-        // Left stick → orbit
         float orbitX = GamepadMapping.ApplyDeadZone(input.LeftStick.X);
         float orbitY = GamepadMapping.ApplyDeadZone(input.LeftStick.Y);
         if (orbitX != 0f || orbitY != 0f)
@@ -143,7 +113,6 @@ public class ViewportPanel : IDisposable
                 orbitY * GamepadMapping.OrbitSensitivity * OrbitSensitivity);
         }
 
-        // Right stick → pan
         float panX = GamepadMapping.ApplyDeadZone(input.RightStick.X);
         float panY = GamepadMapping.ApplyDeadZone(input.RightStick.Y);
         if (panX != 0f || panY != 0f)
@@ -153,7 +122,6 @@ public class ViewportPanel : IDisposable
                 panY * GamepadMapping.PanSensitivity);
         }
 
-        // Triggers → zoom (right = in, left = out)
         float zoomIn = input.RightTrigger;
         float zoomOut = input.LeftTrigger;
         float zoomDelta = zoomIn - zoomOut;
@@ -165,6 +133,6 @@ public class ViewportPanel : IDisposable
 
     public void Dispose()
     {
-        _renderTarget?.Dispose();
+        // No resources to dispose — backbuffer is owned by GraphicsDevice
     }
 }

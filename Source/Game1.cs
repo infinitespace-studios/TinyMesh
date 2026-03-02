@@ -25,6 +25,7 @@ public class Game1 : Game
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
         Window.Title = "TinyMesh";
+        Window.AllowUserResizing = true;
     }
 
     protected override void Initialize()
@@ -63,11 +64,10 @@ public class Game1 : Game
     {
         _debugServer.BeginCapture();
 
-        var bg = Theme.ViewportBg;
-        GraphicsDevice.Clear(new Color(bg.X, bg.Y, bg.Z, bg.W));
-
+        // Draw 3D scene directly to backbuffer (viewport fills entire window)
         _editorState.Draw(gameTime);
 
+        // ImGui panels overlay on top of the 3D viewport
         _uiBackend.BeginFrame(gameTime);
         DrawUI();
         _uiBackend.EndFrame();
@@ -79,13 +79,8 @@ public class Game1 : Game
 
     private void DrawUI()
     {
-        var imGuiBackend = _uiBackend as ImGuiBackend;
-        var renderer = imGuiBackend?.Renderer;
-
+        var renderer = (_uiBackend as ImGuiBackend)?.Renderer;
         DockLayout.Render(_editorState, renderer);
-
-        if (renderer != null)
-            _editorState.ViewportPanel.RenderImGui(renderer);
     }
 
     protected override void Dispose(bool disposing)

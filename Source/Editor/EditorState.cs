@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using ImGuiNET;
 using TinyMesh.Core.Commands;
+using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor.Selection;
 using TinyMesh.Editor.Texturing;
@@ -11,6 +14,8 @@ using TinyMesh.Editor.Tools;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI.Panels;
+
+using Ray = TinyMesh.Core.Math.Ray;
 
 namespace TinyMesh.Editor;
 
@@ -52,6 +57,11 @@ public class EditorState : IDisposable
     private MoveTool _moveTool;
     private RotateTool _rotateTool;
     private ScaleTool _scaleTool;
+
+    // Object mode transform state
+    private bool _isMovingObject;
+    private Vector3 _objectMoveStart;
+    private Vector2 _objectMoveMouseStart;
 
     private Game _game;
 
@@ -107,9 +117,9 @@ public class EditorState : IDisposable
     public void Update(GameTime gameTime)
     {
         InputManager.Update();
-        ViewportPanel.HandleCameraInput(Camera, InputManager);
 
-        // Update camera aspect ratio if viewport size changed
+        // Update viewport size from game window
+        ViewportPanel.UpdateSize();
         var vpSize = ViewportPanel.ViewportSize;
         if (vpSize.X > 0 && vpSize.Y > 0)
         {
@@ -121,27 +131,130 @@ public class EditorState : IDisposable
             }
         }
 
-        // Undo/Redo keybinds
-        bool ctrlHeld = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
-        bool shiftHeld = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
-        if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.Z))
-            CommandStack.Redo();
-        else if (ctrlHeld && InputManager.IsKeyPressed(Keys.Z))
-            CommandStack.Undo();
+        // Camera input (handled by ViewportPanel, checks ImGui capture internally)
+        ViewportPanel.HandleCameraInput(Camera, InputManager);
 
-        // Tab: toggle Object/Edit mode
-        if (InputManager.IsKeyPressed(Keys.Tab))
+        var io = ImGui.GetIO();
+        bool keyboardFree = !io.WantCaptureKeyboard;
+        bool mouseFree = !io.WantCaptureMouse;
+
+        // Undo/Redo keybinds
+        if (keyboardFree)
         {
-            CurrentMode = CurrentMode == EditorMode.Object ? EditorMode.Edit : EditorMode.Object;
-            if (CurrentMode == EditorMode.Object)
-                SelectionManager.DeselectAll();
+            bool ctrlHeld = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
+            bool shiftHeld = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
+            if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.Z))
+                CommandStack.Redo();
+            else if (ctrlHeld && InputManager.IsKeyPressed(Keys.Z))
+                CommandStack.Undo();
+
+            // Tab: toggle Object/Edit mode
+            if (InputManager.IsKeyPressed(Keys.Tab))
+            {
+                CurrentMode = CurrentMode == EditorMode.Object ? EditorMode.Edit : EditorMode.Object;
+                if (CurrentMode == EditorMode.Object)
+                    SelectionManager.DeselectAll();
+            }
         }
 
-        // In edit mode: selection mode switching and tool updates
-        if (CurrentMode == EditorMode.Edit)
-        {
-            var activeMesh = GetActiveMesh();
+        if (CurrentMode == EditorMode.Object)
+            UpdateObjectMode(gameTime, keyboardFree, mouseFree);
+        else
+            UpdateEditMode(gameTime, keyboardFree, mouseFree);
+    }
 
+    private void UpdateObjectMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        // Left click: select object by raycasting
+        if (mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Left))
+        {
+            if (_isMovingObject)
+            {
+                // Confirm object move
+                _isMovingObject = false;
+            }
+            else
+            {
+                SelectObjectByRay();
+            }
+        }
+
+        // Right click or Escape: cancel object move
+        if (_isMovingObject && (InputManager.IsMouseButtonPressed(Input.MouseButton.Right) ||
+            (keyboardFree && InputManager.IsKeyPressed(Keys.Escape))))
+        {
+            if (Scene.ActiveObject != null)
+                Scene.ActiveObject.Position = _objectMoveStart;
+            Scene.ActiveObject?.UpdateTransformFromComponents();
+            MeshRenderer.MarkDirty(Scene.ActiveObject);
+            _isMovingObject = false;
+        }
+
+        if (keyboardFree)
+        {
+            // G key: start moving selected object
+            if (InputManager.IsKeyPressed(Keys.G) && Scene.ActiveObject != null)
+            {
+                _isMovingObject = true;
+                _objectMoveStart = Scene.ActiveObject.Position;
+                _objectMoveMouseStart = InputManager.MousePosition;
+            }
+        }
+
+        // Apply object movement while in move mode
+        if (_isMovingObject && Scene.ActiveObject != null)
+        {
+            var mouseDelta = InputManager.MousePosition - _objectMoveMouseStart;
+            float sensitivity = 0.01f * Camera.Distance;
+            Vector3 forward = Vector3.Normalize(Camera.Target - Camera.Position);
+            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+            Vector3 up = Vector3.Cross(right, forward);
+
+            Scene.ActiveObject.Position = _objectMoveStart + right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            Scene.ActiveObject.UpdateTransformFromComponents();
+            MeshRenderer.MarkDirty(Scene.ActiveObject);
+        }
+    }
+
+    private void SelectObjectByRay()
+    {
+        var viewport = ViewportPanel.GetViewport();
+        var ray = RayCaster.ScreenToWorldRay(InputManager.MousePosition, Camera.View, Camera.Projection, viewport);
+
+        SceneObject closestObj = null;
+        float closestDist = float.MaxValue;
+
+        foreach (var obj in Scene.Objects)
+        {
+            var hit = RayCaster.CastAgainstMesh(ray, obj.Mesh, obj.Transform, SelectionMode.Face);
+            if (hit.HasValue && hit.Value.Distance < closestDist)
+            {
+                closestDist = hit.Value.Distance;
+                closestObj = obj;
+            }
+        }
+
+        bool shift = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
+        if (closestObj != null)
+        {
+            if (shift)
+                closestObj.IsSelected = !closestObj.IsSelected;
+            else
+                Scene.SelectObject(closestObj);
+        }
+        else if (!shift)
+        {
+            Scene.DeselectAll();
+        }
+    }
+
+    private void UpdateEditMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        var activeMesh = GetActiveMesh();
+
+        if (keyboardFree)
+        {
+            // Selection mode switching
             if (InputManager.IsKeyPressed(Keys.D1))
             {
                 if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Vertex, activeMesh);
@@ -169,21 +282,19 @@ public class EditorState : IDisposable
                 else if (InputManager.IsKeyPressed(Keys.S))
                     ActivateTool(_scaleTool);
             }
-
-            // Update viewport for select tool
-            if (_selectTool != null && ViewportPanel.RenderTarget != null)
-            {
-                _selectTool.SetViewport(new Viewport(0, 0,
-                    ViewportPanel.RenderTarget.Width,
-                    ViewportPanel.RenderTarget.Height));
-            }
-
-            // Update active tool
-            ActiveTool?.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
         }
+
+        // Update viewport for select tool (use game window viewport)
+        if (_selectTool != null)
+        {
+            _selectTool.SetViewport(ViewportPanel.GetViewport());
+        }
+
+        // Update active tool (tools check mouse internally)
+        ActiveTool?.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
     }
 
-    private Core.Mesh.HalfEdgeMesh GetActiveMesh()
+    private HalfEdgeMesh GetActiveMesh()
     {
         return Scene.ActiveObject?.Mesh;
     }
