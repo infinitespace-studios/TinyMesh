@@ -59,9 +59,12 @@ public class EditorState : IDisposable
     private ScaleTool _scaleTool;
 
     // Object mode transform state
-    private bool _isMovingObject;
+    private enum ObjectTransformMode { None, Move, Rotate, Scale }
+    private ObjectTransformMode _objectTransformMode;
     private Vector3 _objectMoveStart;
-    private Vector2 _objectMoveMouseStart;
+    private Vector3 _objectRotateStart;
+    private Vector3 _objectScaleStart;
+    private Vector2 _objectTransformMouseStart;
 
     private Game _game;
 
@@ -165,13 +168,15 @@ public class EditorState : IDisposable
 
     private void UpdateObjectMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
     {
-        // Left click: select object by raycasting
+        var active = Scene.ActiveObject;
+        bool transforming = _objectTransformMode != ObjectTransformMode.None;
+
+        // Left click: confirm transform or select object
         if (mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Left))
         {
-            if (_isMovingObject)
+            if (transforming)
             {
-                // Confirm object move
-                _isMovingObject = false;
+                _objectTransformMode = ObjectTransformMode.None;
             }
             else
             {
@@ -179,40 +184,88 @@ public class EditorState : IDisposable
             }
         }
 
-        // Right click or Escape: cancel object move
-        if (_isMovingObject && (InputManager.IsMouseButtonPressed(Input.MouseButton.Right) ||
+        // Right click or Escape: cancel transform
+        if (transforming && (InputManager.IsMouseButtonPressed(Input.MouseButton.Right) ||
             (keyboardFree && InputManager.IsKeyPressed(Keys.Escape))))
         {
-            if (Scene.ActiveObject != null)
-                Scene.ActiveObject.Position = _objectMoveStart;
-            Scene.ActiveObject?.UpdateTransformFromComponents();
-            MeshRenderer.MarkDirty(Scene.ActiveObject);
-            _isMovingObject = false;
+            if (active != null)
+            {
+                active.Position = _objectMoveStart;
+                active.Rotation = _objectRotateStart;
+                active.Scale = _objectScaleStart;
+                active.UpdateTransformFromComponents();
+                MeshRenderer.MarkDirty(active);
+            }
+            _objectTransformMode = ObjectTransformMode.None;
         }
 
-        if (keyboardFree)
+        // Start transforms (G/R/S)
+        if (keyboardFree && !transforming && active != null)
         {
-            // G key: start moving selected object
-            if (InputManager.IsKeyPressed(Keys.G) && Scene.ActiveObject != null)
+            if (InputManager.IsKeyPressed(Keys.G))
             {
-                _isMovingObject = true;
-                _objectMoveStart = Scene.ActiveObject.Position;
-                _objectMoveMouseStart = InputManager.MousePosition;
+                _objectTransformMode = ObjectTransformMode.Move;
+                _objectMoveStart = active.Position;
+                _objectRotateStart = active.Rotation;
+                _objectScaleStart = active.Scale;
+                _objectTransformMouseStart = InputManager.MousePosition;
+            }
+            else if (InputManager.IsKeyPressed(Keys.R))
+            {
+                _objectTransformMode = ObjectTransformMode.Rotate;
+                _objectMoveStart = active.Position;
+                _objectRotateStart = active.Rotation;
+                _objectScaleStart = active.Scale;
+                _objectTransformMouseStart = InputManager.MousePosition;
+            }
+            else if (InputManager.IsKeyPressed(Keys.S))
+            {
+                _objectTransformMode = ObjectTransformMode.Scale;
+                _objectMoveStart = active.Position;
+                _objectRotateStart = active.Rotation;
+                _objectScaleStart = active.Scale;
+                _objectTransformMouseStart = InputManager.MousePosition;
             }
         }
 
-        // Apply object movement while in move mode
-        if (_isMovingObject && Scene.ActiveObject != null)
+        // Apply transform
+        if (transforming && active != null)
         {
-            var mouseDelta = InputManager.MousePosition - _objectMoveMouseStart;
-            float sensitivity = 0.01f * Camera.Distance;
-            Vector3 forward = Vector3.Normalize(Camera.Target - Camera.Position);
-            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-            Vector3 up = Vector3.Cross(right, forward);
+            var mouseDelta = InputManager.MousePosition - _objectTransformMouseStart;
 
-            Scene.ActiveObject.Position = _objectMoveStart + right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
-            Scene.ActiveObject.UpdateTransformFromComponents();
-            MeshRenderer.MarkDirty(Scene.ActiveObject);
+            switch (_objectTransformMode)
+            {
+                case ObjectTransformMode.Move:
+                {
+                    float sensitivity = 0.002f * Camera.Distance;
+                    Vector3 forward = Vector3.Normalize(Camera.Target - Camera.Position);
+                    Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+                    Vector3 up = Vector3.Cross(right, forward);
+                    active.Position = _objectMoveStart + right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+                    break;
+                }
+                case ObjectTransformMode.Rotate:
+                {
+                    // Mouse X rotates around Y axis, mouse Y rotates around camera-right axis
+                    float sensitivity = 0.3f;
+                    active.Rotation = _objectRotateStart + new Vector3(
+                        -mouseDelta.Y * sensitivity,
+                        mouseDelta.X * sensitivity,
+                        0f);
+                    break;
+                }
+                case ObjectTransformMode.Scale:
+                {
+                    // Mouse X for uniform scale
+                    float scaleDelta = mouseDelta.X * 0.005f;
+                    float factor = MathF.Max(0.01f, 1f + scaleDelta);
+                    active.Scale = _objectScaleStart * factor;
+                    break;
+                }
+            }
+
+            active.UpdateTransformFromComponents();
+            MeshRenderer.MarkDirty(active);
         }
     }
 
