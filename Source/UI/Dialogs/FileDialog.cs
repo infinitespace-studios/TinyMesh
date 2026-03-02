@@ -22,6 +22,7 @@ public class FileDialog
     private Action<string> _onConfirm;
     private string[] _entries = Array.Empty<string>();
     private string _selectedEntry = "";
+    private string _filenameInput = "";
 
     public bool IsOpen => _isOpen;
 
@@ -40,6 +41,7 @@ public class FileDialog
             _currentPath = Directory.GetCurrentDirectory();
 
         _selectedEntry = "";
+        _filenameInput = "";
         RefreshEntries();
     }
 
@@ -92,6 +94,8 @@ public class FileDialog
             if (ImGui.Selectable(display, isSelected, ImGuiSelectableFlags.AllowDoubleClick))
             {
                 _selectedEntry = entry;
+                if (!isDir)
+                    _filenameInput = Path.GetFileName(entry);
                 if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                 {
                     if (isDir)
@@ -112,14 +116,14 @@ public class FileDialog
         // Filename input for save/export
         if (_mode == DialogMode.Save || _mode == DialogMode.Export)
         {
-            string filename = string.IsNullOrEmpty(_selectedEntry) ? "" : Path.GetFileName(_selectedEntry);
             ImGui.Text("Filename:");
             ImGui.SameLine();
-            if (ImGui.InputText("##filename", ref filename, 256, ImGuiInputTextFlags.EnterReturnsTrue))
+            ImGui.SetNextItemWidth(ImGui.GetContentRegionAvail().X - 140);
+            if (ImGui.InputText("##filename", ref _filenameInput, 256, ImGuiInputTextFlags.EnterReturnsTrue))
             {
-                if (!string.IsNullOrWhiteSpace(filename))
+                if (!string.IsNullOrWhiteSpace(_filenameInput))
                 {
-                    var fullPath = Path.Combine(_currentPath, filename);
+                    var fullPath = Path.Combine(_currentPath, _filenameInput);
                     if (!Path.HasExtension(fullPath) && !string.IsNullOrEmpty(_defaultExtension))
                         fullPath += _defaultExtension;
                     Confirm(fullPath);
@@ -129,9 +133,9 @@ public class FileDialog
             ImGui.SameLine();
             if (ImGui.Button("Save"))
             {
-                if (!string.IsNullOrWhiteSpace(filename))
+                if (!string.IsNullOrWhiteSpace(_filenameInput))
                 {
-                    var fullPath = Path.Combine(_currentPath, filename);
+                    var fullPath = Path.Combine(_currentPath, _filenameInput);
                     if (!Path.HasExtension(fullPath) && !string.IsNullOrEmpty(_defaultExtension))
                         fullPath += _defaultExtension;
                     Confirm(fullPath);
