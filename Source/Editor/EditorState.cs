@@ -58,6 +58,8 @@ public class EditorState : IDisposable
     private MoveTool _moveTool;
     private RotateTool _rotateTool;
     private ScaleTool _scaleTool;
+    private ExtrudeTool _extrudeTool;
+    private LoopCutTool _loopCutTool;
 
     // Object mode transform state
     private enum ObjectTransformMode { None, Move, Rotate, Scale }
@@ -96,6 +98,8 @@ public class EditorState : IDisposable
         _moveTool = new MoveTool();
         _rotateTool = new RotateTool();
         _scaleTool = new ScaleTool();
+        _extrudeTool = new ExtrudeTool(CommandStack);
+        _loopCutTool = new LoopCutTool(CommandStack);
 
         // Wire mesh-modified callbacks
         Action markDirty = () =>
@@ -106,8 +110,10 @@ public class EditorState : IDisposable
         _moveTool.OnMeshModified = markDirty;
         _rotateTool.OnMeshModified = markDirty;
         _scaleTool.OnMeshModified = markDirty;
+        _extrudeTool.OnMeshModified = markDirty;
+        _loopCutTool.OnMeshModified = markDirty;
 
-        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool });
+        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool });
         ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
@@ -255,9 +261,15 @@ public class EditorState : IDisposable
                 case ObjectTransformMode.Rotate:
                 {
                     float sensitivity = 0.3f;
-                    var rotation = new Vector3(-mouseDelta.Y * sensitivity, mouseDelta.X * sensitivity, 0f);
+                    // All three axes driven by mouse; constraint masks out unwanted axes
+                    var rotation = new Vector3(
+                        -mouseDelta.Y * sensitivity,
+                        mouseDelta.X * sensitivity,
+                        mouseDelta.X * sensitivity);
                     if (_objectAxisConstraint.HasValue)
                         rotation = ApplyAxisConstraint(rotation, _objectAxisConstraint.Value);
+                    else
+                        rotation = new Vector3(rotation.X, rotation.Y, 0f); // no Z roll when unconstrained
                     active.Rotation = _objectRotateStart + rotation;
                     break;
                 }
@@ -358,23 +370,30 @@ public class EditorState : IDisposable
             }
 
             // Tool hotkeys (only when no tool is mid-transform)
-            bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming || _scaleTool.IsTransforming);
+            bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming
+                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming);
             if (!midTransform)
             {
-                if (InputManager.IsKeyPressed(Keys.G))
+                bool ctrl = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
+                if (ctrl && InputManager.IsKeyPressed(Keys.R))
+                    ActivateTool(_loopCutTool);
+                else if (InputManager.IsKeyPressed(Keys.G))
                     ActivateTool(_moveTool);
                 else if (InputManager.IsKeyPressed(Keys.R))
                     ActivateTool(_rotateTool);
                 else if (InputManager.IsKeyPressed(Keys.S))
                     ActivateTool(_scaleTool);
+                else if (InputManager.IsKeyPressed(Keys.E))
+                    ActivateTool(_extrudeTool);
             }
         }
 
-        // Update viewport for select tool (use game window viewport)
+        // Update viewport for select tool and loop cut tool
+        var vp = ViewportPanel.GetViewport();
         if (_selectTool != null)
-        {
-            _selectTool.SetViewport(ViewportPanel.GetViewport());
-        }
+            _selectTool.SetViewport(vp);
+        if (_loopCutTool != null)
+            _loopCutTool.SetViewport(vp);
 
         // Update active tool (tools check mouse internally)
         ActiveTool?.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);

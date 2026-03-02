@@ -38,7 +38,7 @@ public class MoveTool : ITool
         if (!IsTransforming)
         {
             // G key starts grab
-            if (input.IsKeyPressed(Keys.G) && selection.HasSelection && selection.CurrentMode == SelectionMode.Vertex)
+            if (input.IsKeyPressed(Keys.G) && selection.HasSelection)
             {
                 BeginTransform(selection, mesh, input.MousePosition);
             }
@@ -87,7 +87,7 @@ public class MoveTool : ITool
                 movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
             }
 
-            foreach (var vertex in selection.GetSelectedVertices(mesh))
+            foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
             {
                 vertex.Position += movement;
             }
@@ -104,7 +104,7 @@ public class MoveTool : ITool
         _axisConstraint = null;
         _originalPositions.Clear();
 
-        foreach (var v in selection.GetSelectedVertices(mesh))
+        foreach (var v in SelectionHelper.GetAffectedVertices(selection, mesh))
             _originalPositions[v.Id] = v.Position;
     }
 

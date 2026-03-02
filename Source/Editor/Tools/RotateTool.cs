@@ -37,7 +37,7 @@ public class RotateTool : ITool
 
         if (!IsTransforming)
         {
-            if (input.IsKeyPressed(Keys.R) && selection.HasSelection && selection.CurrentMode == SelectionMode.Vertex)
+            if (input.IsKeyPressed(Keys.R) && selection.HasSelection)
             {
                 BeginTransform(selection, mesh);
             }
@@ -83,7 +83,7 @@ public class RotateTool : ITool
                 axis = Vector3.Normalize(camera.Position - camera.Target);
             var rotation = Matrix.CreateFromAxisAngle(axis, deltaAngle);
 
-            foreach (var vertex in selection.GetSelectedVertices(mesh))
+            foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
             {
                 var offset = vertex.Position - _pivot;
                 vertex.Position = _pivot + Vector3.Transform(offset, rotation);
@@ -101,7 +101,7 @@ public class RotateTool : ITool
         _accumulatedAngle = 0f;
         _originalPositions.Clear();
 
-        var selectedVerts = selection.GetSelectedVertices(mesh).ToList();
+        var selectedVerts = SelectionHelper.GetAffectedVertices(selection, mesh);
         _pivot = Vector3.Zero;
         foreach (var v in selectedVerts)
         {

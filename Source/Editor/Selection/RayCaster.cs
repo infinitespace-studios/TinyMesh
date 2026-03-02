@@ -20,8 +20,8 @@ public enum SelectionMode
 
 public static class RayCaster
 {
-    private const float VertexRadiusFactor = 0.015f;
-    private const float EdgeScreenThreshold = 0.02f;
+    private const float VertexRadiusFactor = 0.025f;
+    private const float EdgeScreenThreshold = 0.03f;
 
     public static Ray ScreenToWorldRay(Vector2 screenPos, Matrix view, Matrix projection, Viewport viewport)
     {

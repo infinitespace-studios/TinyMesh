@@ -3,6 +3,7 @@ using System.Linq;
 using System.Numerics;
 using ImGuiNET;
 using MonoGame.ImGuiNet;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
@@ -203,7 +204,7 @@ public static class DockLayout
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
-                    MeshOperations.ExtrudeFaces(activeMesh, selectedFaces);
+                    editorState.CommandStack.Execute(new ExtrudeCommand(activeMesh, selectedFaces));
             }
             if (ImGui.MenuItem("Subdivide", "", false, inEditMode && activeMesh != null))
             {
@@ -233,7 +234,7 @@ public static class DockLayout
             {
                 var selectedEdges = editorState.SelectionManager.GetSelectedEdges(activeMesh).ToList();
                 if (selectedEdges.Count > 0)
-                    MeshOperations.LoopCut(activeMesh, selectedEdges[0]);
+                    editorState.CommandStack.Execute(new LoopCutCommand(activeMesh, selectedEdges[0]));
             }
             if (ImGui.MenuItem("Duplicate", "Shift+D", false, inEditMode && activeMesh != null))
             {
@@ -315,7 +316,7 @@ public static class DockLayout
                     if (ImGui.MenuItem("Extrude"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) MeshOperations.ExtrudeFaces(ctxMesh, faces);
+                        if (faces.Count > 0) editorState.CommandStack.Execute(new ExtrudeCommand(ctxMesh, faces));
                     }
                     if (ImGui.MenuItem("Subdivide"))
                     {
@@ -340,7 +341,7 @@ public static class DockLayout
                     if (ImGui.MenuItem("Loop Cut"))
                     {
                         var edges = editorState.SelectionManager.GetSelectedEdges(ctxMesh).ToList();
-                        if (edges.Count > 0) MeshOperations.LoopCut(ctxMesh, edges[0]);
+                        if (edges.Count > 0) editorState.CommandStack.Execute(new LoopCutCommand(ctxMesh, edges[0]));
                     }
                     if (ImGui.MenuItem("Duplicate"))
                     {

@@ -36,7 +36,7 @@ public class ScaleTool : ITool
 
         if (!IsTransforming)
         {
-            if (input.IsKeyPressed(Keys.S) && selection.HasSelection && selection.CurrentMode == SelectionMode.Vertex)
+            if (input.IsKeyPressed(Keys.S) && selection.HasSelection)
             {
                 BeginTransform(selection, mesh);
             }
@@ -87,7 +87,7 @@ public class ScaleTool : ITool
                 scaleFactor = Vector3.One * (1f + deltaScale);
             }
 
-            foreach (var vertex in selection.GetSelectedVertices(mesh))
+            foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
             {
                 var offset = vertex.Position - _pivot;
                 vertex.Position = _pivot + new Vector3(
@@ -107,7 +107,7 @@ public class ScaleTool : ITool
         _axisConstraint = null;
         _originalPositions.Clear();
 
-        var selectedVerts = selection.GetSelectedVertices(mesh).ToList();
+        var selectedVerts = SelectionHelper.GetAffectedVertices(selection, mesh);
         _pivot = Vector3.Zero;
         foreach (var v in selectedVerts)
         {

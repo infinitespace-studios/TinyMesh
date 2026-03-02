@@ -48,7 +48,7 @@ public static class Theme
     public static readonly Vector4 GizmoCenter      = HexToVec4(0xFFFFFF);
     public static readonly Vector4 SelectVertex     = HexToVec4(0xFFFFFF);
     public static readonly Vector4 SelectEdge       = HexToVec4(0x6B7FE8);
-    public static readonly Vector4 SelectFace       = HexToVec4(0x5568D4, 0.30f);
+    public static readonly Vector4 SelectFace       = HexToVec4(0x5568D4, 0.45f);
     public static readonly Vector4 HoverHighlight   = HexToVec4(0xFBBF24, 0.25f);
 
     public static void Apply()

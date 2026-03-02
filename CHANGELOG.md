@@ -17,10 +17,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Object mode: G/R/S transforms with confirm/cancel
 - Object mode: X/Y/Z axis lock and Shift+X/Y/Z plane lock during transforms
 - Selected object wireframe highlight (accent color)
-- Edit mode visual indicators: vertex dots and edge highlights per sub-mode
+- Edit mode visual indicators: vertex dots, edge highlights, and face overlay per sub-mode
 - 3-axis transform gizmo at active object position (no depth test, constant screen size)
 - GizmoRenderer with active axis brightening during constrained transforms
 - Edit mode tools (Move/Rotate/Scale) support Shift+X/Y/Z plane constraints
+- Edit mode Move/Rotate/Scale tools work in Face and Edge modes (not just Vertex)
+- SelectionHelper utility for resolving selected faces/edges to affected vertices
+- ExtrudeTool (E key in Face mode) with interactive normal-direction extrusion
+- LoopCutTool (Ctrl+R) with edge hover detection and mouse-wheel cut count
+- LoopCutCommand for undo/redo support
+- Menu Extrude and Loop Cut now use Commands for undo support
+
+### Fixed
+- Object mode Z-axis rotation was broken (Z component was hardcoded to 0)
 
 ### Changed
 - 3D viewport renders directly to backbuffer (fills entire window)
