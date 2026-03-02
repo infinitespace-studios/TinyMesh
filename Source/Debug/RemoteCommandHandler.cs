@@ -1,0 +1,478 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using Microsoft.Xna.Framework;
+using TinyMesh.Core.Mesh;
+using TinyMesh.Core.Primitives;
+using TinyMesh.Editor;
+using TinyMesh.Editor.Selection;
+using TinyMesh.Rendering;
+
+namespace TinyMesh.Debug;
+
+public class CommandResult
+{
+    public bool Success { get; set; }
+    public string Command { get; set; }
+    public string Message { get; set; }
+    public object Data { get; set; }
+}
+
+/// <summary>
+/// Maps remote command strings to EditorState actions.
+/// All commands execute on the game thread via DebugServer.ProcessCommands().
+/// </summary>
+public static class RemoteCommandHandler
+{
+    public static CommandResult Execute(EditorState state, string command, Dictionary<string, JsonElement> args)
+    {
+        try
+        {
+            return command switch
+            {
+                // --- Primitives ---
+                "add_cube"     => AddPrimitive(state, "Cube", PrimitiveFactory.CreateCube()),
+                "add_sphere"   => AddPrimitive(state, "Sphere", PrimitiveFactory.CreateUVSphere()),
+                "add_cylinder" => AddPrimitive(state, "Cylinder", PrimitiveFactory.CreateCylinder()),
+                "add_plane"    => AddPrimitive(state, "Plane", PrimitiveFactory.CreatePlane()),
+                "add_cone"     => AddPrimitive(state, "Cone", PrimitiveFactory.CreateCone()),
+                "add_torus"    => AddPrimitive(state, "Torus", PrimitiveFactory.CreateTorus()),
+
+                // --- Mode switching ---
+                "mode_object"  => SetMode(state, EditorMode.Object),
+                "mode_edit"    => SetMode(state, EditorMode.Edit),
+                "mode_vertex"  => SetEditMode(state, EditMode.Vertex),
+                "mode_edge"    => SetEditMode(state, EditMode.Edge),
+                "mode_face"    => SetEditMode(state, EditMode.Face),
+
+                // --- Selection ---
+                "select_all"   => SelectAll(state),
+                "deselect_all" => DeselectAll(state),
+                "select_object" => SelectObject(state, args),
+
+                // --- Tools ---
+                "tool_select"  => ActivateTool(state, "Select"),
+                "tool_move"    => ActivateTool(state, "Move"),
+                "tool_rotate"  => ActivateTool(state, "Rotate"),
+                "tool_scale"   => ActivateTool(state, "Scale"),
+
+                // --- Mesh operations ---
+                "extrude"      => MeshOp_Extrude(state),
+                "subdivide"    => MeshOp_Subdivide(state),
+                "delete_faces" => MeshOp_DeleteFaces(state),
+                "flip_normals" => MeshOp_FlipNormals(state),
+                "merge_vertices" => MeshOp_Merge(state, args),
+                "duplicate"    => MeshOp_Duplicate(state),
+
+                // --- Undo/Redo ---
+                "undo"         => DoUndo(state),
+                "redo"         => DoRedo(state),
+
+                // --- Camera ---
+                "camera_orbit"  => CameraOrbit(state, args),
+                "camera_pan"    => CameraPan(state, args),
+                "camera_zoom"   => CameraZoom(state, args),
+                "camera_reset"  => CameraReset(state),
+                "camera_front"  => CameraView(state, AxisView.Front),
+                "camera_right"  => CameraView(state, AxisView.Right),
+                "camera_top"    => CameraView(state, AxisView.Top),
+                "camera_ortho"  => CameraOrthoToggle(state),
+
+                // --- Scene ---
+                "delete_object" => DeleteObject(state, args),
+                "scene_clear"   => SceneClear(state),
+
+                // --- Wireframe ---
+                "toggle_wireframe" => ToggleWireframe(state),
+
+                _ => new CommandResult { Success = false, Command = command, Message = $"Unknown command: {command}" }
+            };
+        }
+        catch (Exception ex)
+        {
+            return new CommandResult { Success = false, Command = command, Message = ex.Message };
+        }
+    }
+
+    #region Primitives
+
+    private static CommandResult AddPrimitive(EditorState state, string name, HalfEdgeMesh mesh)
+    {
+        var obj = state.Scene.AddObject(name, mesh);
+        state.Scene.SelectObject(obj);
+        return Ok("add_" + name.ToLower(), $"Added {name}", new { objectName = obj.Name, objectCount = state.Scene.ObjectCount });
+    }
+
+    #endregion
+
+    #region Mode switching
+
+    private static CommandResult SetMode(EditorState state, EditorMode mode)
+    {
+        state.CurrentMode = mode;
+        if (mode == EditorMode.Object) state.SelectionManager.DeselectAll();
+        return Ok("mode_" + mode.ToString().ToLower(), $"Switched to {mode} mode");
+    }
+
+    private static CommandResult SetEditMode(EditorState state, EditMode mode)
+    {
+        state.CurrentMode = EditorMode.Edit;
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh != null)
+            state.SelectionManager.ConvertSelection((SelectionMode)(int)mode, mesh);
+        state.CurrentEditMode = mode;
+        return Ok("mode_" + mode.ToString().ToLower(), $"Switched to {mode} edit mode");
+    }
+
+    #endregion
+
+    #region Selection
+
+    private static CommandResult SelectAll(EditorState state)
+    {
+        if (state.CurrentMode == EditorMode.Edit)
+        {
+            var mesh = state.Scene.ActiveObject?.Mesh;
+            if (mesh != null) state.SelectionManager.SelectAll(mesh);
+        }
+        else
+        {
+            foreach (var obj in state.Scene.Objects)
+                obj.IsSelected = true;
+        }
+        return Ok("select_all", "Selected all");
+    }
+
+    private static CommandResult DeselectAll(EditorState state)
+    {
+        if (state.CurrentMode == EditorMode.Edit)
+            state.SelectionManager.DeselectAll();
+        else
+            state.Scene.DeselectAll();
+        return Ok("deselect_all", "Deselected all");
+    }
+
+    private static CommandResult SelectObject(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var name = GetStringArg(args, "name");
+        if (name == null)
+            return Fail("select_object", "Missing 'name' arg");
+
+        var obj = state.Scene.Objects.FirstOrDefault(o =>
+            o.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (obj == null)
+            return Fail("select_object", $"Object '{name}' not found");
+
+        state.Scene.SelectObject(obj);
+        return Ok("select_object", $"Selected '{obj.Name}'");
+    }
+
+    #endregion
+
+    #region Tools
+
+    private static CommandResult ActivateTool(EditorState state, string toolName)
+    {
+        var tool = state.Tools.FirstOrDefault(t =>
+            t.Name.Equals(toolName, StringComparison.OrdinalIgnoreCase));
+        if (tool != null) state.ActivateTool(tool);
+        return Ok("tool_" + toolName.ToLower(), $"Activated {toolName} tool");
+    }
+
+    #endregion
+
+    #region Mesh operations
+
+    private static CommandResult MeshOp_Extrude(EditorState state)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("extrude", "No active mesh");
+        var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
+        if (faces.Count == 0) return Fail("extrude", "No faces selected");
+        var newFaces = MeshOperations.ExtrudeFaces(mesh, faces);
+        MarkDirty(state);
+        return Ok("extrude", $"Extruded {faces.Count} face(s)", new { newFaceCount = newFaces.Count });
+    }
+
+    private static CommandResult MeshOp_Subdivide(EditorState state)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("subdivide", "No active mesh");
+        var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
+        if (faces.Count == 0) return Fail("subdivide", "No faces selected");
+        var newFaces = MeshOperations.Subdivide(mesh, faces);
+        MarkDirty(state);
+        return Ok("subdivide", $"Subdivided {faces.Count} face(s)", new { newFaceCount = newFaces.Count });
+    }
+
+    private static CommandResult MeshOp_DeleteFaces(EditorState state)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("delete_faces", "No active mesh");
+        var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
+        if (faces.Count == 0) return Fail("delete_faces", "No faces selected");
+        MeshOperations.DeleteFaces(mesh, faces);
+        state.SelectionManager.DeselectAll();
+        MarkDirty(state);
+        return Ok("delete_faces", $"Deleted {faces.Count} face(s)");
+    }
+
+    private static CommandResult MeshOp_FlipNormals(EditorState state)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("flip_normals", "No active mesh");
+        var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
+        if (faces.Count == 0) return Fail("flip_normals", "No faces selected");
+        MeshOperations.FlipNormals(mesh, faces);
+        MarkDirty(state);
+        return Ok("flip_normals", $"Flipped normals on {faces.Count} face(s)");
+    }
+
+    private static CommandResult MeshOp_Merge(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("merge_vertices", "No active mesh");
+        var verts = state.SelectionManager.GetSelectedVertices(mesh).ToList();
+        if (verts.Count < 2) return Fail("merge_vertices", "Need at least 2 vertices selected");
+
+        var modeStr = GetStringArg(args, "mode") ?? "center";
+        var mode = modeStr.ToLower() switch
+        {
+            "first" => MergeMode.AtFirst,
+            "last" => MergeMode.AtLast,
+            _ => MergeMode.AtCenter
+        };
+        MeshOperations.MergeVertices(mesh, verts, mode);
+        MarkDirty(state);
+        return Ok("merge_vertices", $"Merged {verts.Count} vertices ({mode})");
+    }
+
+    private static CommandResult MeshOp_Duplicate(EditorState state)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("duplicate", "No active mesh");
+        var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
+        if (faces.Count == 0) return Fail("duplicate", "No faces selected");
+        var (newVerts, newFaces) = MeshOperations.DuplicateFaces(mesh, faces);
+        MarkDirty(state);
+        return Ok("duplicate", $"Duplicated {faces.Count} face(s)", new { newVerts = newVerts.Count, newFaces = newFaces.Count });
+    }
+
+    private static void MarkDirty(EditorState state)
+    {
+        if (state.Scene.ActiveObject != null)
+            state.MeshRenderer.MarkDirty(state.Scene.ActiveObject);
+    }
+
+    #endregion
+
+    #region Undo/Redo
+
+    private static CommandResult DoUndo(EditorState state)
+    {
+        if (!state.CommandStack.CanUndo) return Fail("undo", "Nothing to undo");
+        state.CommandStack.Undo();
+        return Ok("undo", "Undone");
+    }
+
+    private static CommandResult DoRedo(EditorState state)
+    {
+        if (!state.CommandStack.CanRedo) return Fail("redo", "Nothing to redo");
+        state.CommandStack.Redo();
+        return Ok("redo", "Redone");
+    }
+
+    #endregion
+
+    #region Camera
+
+    private static CommandResult CameraOrbit(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        float yaw = GetFloatArg(args, "yaw", 0f);
+        float pitch = GetFloatArg(args, "pitch", 0f);
+        state.Camera.Orbit(MathHelper.ToRadians(yaw), MathHelper.ToRadians(pitch));
+        return Ok("camera_orbit", $"Orbited yaw={yaw}° pitch={pitch}°");
+    }
+
+    private static CommandResult CameraPan(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        float x = GetFloatArg(args, "x", 0f);
+        float y = GetFloatArg(args, "y", 0f);
+        state.Camera.Pan(x, y);
+        return Ok("camera_pan", $"Panned x={x} y={y}");
+    }
+
+    private static CommandResult CameraZoom(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        float delta = GetFloatArg(args, "delta", 1f);
+        state.Camera.Zoom(delta);
+        return Ok("camera_zoom", $"Zoomed delta={delta}");
+    }
+
+    private static CommandResult CameraReset(EditorState state)
+    {
+        state.Camera.Target = Vector3.Zero;
+        state.Camera.Distance = 10f;
+        state.Camera.Yaw = MathHelper.PiOver4;
+        state.Camera.Pitch = MathHelper.PiOver4 * 0.5f;
+        state.Camera.UpdateMatrices();
+        return Ok("camera_reset", "Camera reset to default");
+    }
+
+    private static CommandResult CameraView(EditorState state, AxisView view)
+    {
+        state.Camera.SetAxisView(view);
+        return Ok("camera_" + view.ToString().ToLower(), $"Camera set to {view} view");
+    }
+
+    private static CommandResult CameraOrthoToggle(EditorState state)
+    {
+        state.Camera.ToggleOrthographic();
+        return Ok("camera_ortho", $"Orthographic: {state.Camera.IsOrthographic}");
+    }
+
+    #endregion
+
+    #region Scene
+
+    private static CommandResult DeleteObject(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var name = GetStringArg(args, "name");
+        SceneObject obj;
+        if (name != null)
+            obj = state.Scene.Objects.FirstOrDefault(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        else
+            obj = state.Scene.ActiveObject;
+
+        if (obj == null) return Fail("delete_object", "No object found");
+        state.Scene.RemoveObject(obj);
+        return Ok("delete_object", $"Deleted '{obj.Name}'");
+    }
+
+    private static CommandResult SceneClear(EditorState state)
+    {
+        var count = state.Scene.Objects.Count;
+        state.Scene.Objects.Clear();
+        state.Scene.DeselectAll();
+        return Ok("scene_clear", $"Cleared {count} object(s)");
+    }
+
+    private static CommandResult ToggleWireframe(EditorState state)
+    {
+        state.MeshRenderer.EnableWireframe = !state.MeshRenderer.EnableWireframe;
+        return Ok("toggle_wireframe", $"Wireframe: {state.MeshRenderer.EnableWireframe}");
+    }
+
+    #endregion
+
+    #region Status & listing
+
+    public static object GetStatus(EditorState state)
+    {
+        return new
+        {
+            mode = state.CurrentMode.ToString(),
+            editMode = state.CurrentEditMode.ToString(),
+            activeTool = state.ActiveTool?.Name,
+            activeObject = state.Scene.ActiveObject?.Name,
+            objectCount = state.Scene.ObjectCount,
+            objects = state.Scene.Objects.Select(o => new
+            {
+                name = o.Name,
+                isSelected = o.IsSelected,
+                isVisible = o.IsVisible,
+                vertices = o.Mesh?.Vertices.Count ?? 0,
+                faces = o.Mesh?.Faces.Count ?? 0,
+                position = $"{o.Position.X},{o.Position.Y},{o.Position.Z}"
+            }).ToArray(),
+            camera = new
+            {
+                distance = state.Camera.Distance,
+                yaw = MathHelper.ToDegrees(state.Camera.Yaw),
+                pitch = MathHelper.ToDegrees(state.Camera.Pitch),
+                target = $"{state.Camera.Target.X},{state.Camera.Target.Y},{state.Camera.Target.Z}",
+                isOrthographic = state.Camera.IsOrthographic
+            },
+            selection = new
+            {
+                mode = state.SelectionManager.CurrentMode.ToString(),
+                vertexCount = state.SelectionManager.SelectedVertexIds.Count,
+                edgeCount = state.SelectionManager.SelectedEdgeIds.Count,
+                faceCount = state.SelectionManager.SelectedFaceIds.Count
+            },
+            undoCount = state.CommandStack.UndoCount,
+            redoCount = state.CommandStack.RedoCount
+        };
+    }
+
+    public static object[] GetCommandDescriptions()
+    {
+        return new object[]
+        {
+            new { command = "add_cube", description = "Add a cube to the scene" },
+            new { command = "add_sphere", description = "Add a UV sphere" },
+            new { command = "add_cylinder", description = "Add a cylinder" },
+            new { command = "add_plane", description = "Add a plane" },
+            new { command = "add_cone", description = "Add a cone" },
+            new { command = "add_torus", description = "Add a torus" },
+            new { command = "mode_object", description = "Switch to Object mode" },
+            new { command = "mode_edit", description = "Switch to Edit mode" },
+            new { command = "mode_vertex", description = "Switch to Vertex edit mode" },
+            new { command = "mode_edge", description = "Switch to Edge edit mode" },
+            new { command = "mode_face", description = "Switch to Face edit mode" },
+            new { command = "select_all", description = "Select all elements/objects" },
+            new { command = "deselect_all", description = "Deselect everything" },
+            new { command = "select_object", description = "Select object by name", args = new { name = "string" } },
+            new { command = "tool_select", description = "Activate Select tool" },
+            new { command = "tool_move", description = "Activate Move tool (G)" },
+            new { command = "tool_rotate", description = "Activate Rotate tool (R)" },
+            new { command = "tool_scale", description = "Activate Scale tool (S)" },
+            new { command = "extrude", description = "Extrude selected faces" },
+            new { command = "subdivide", description = "Subdivide selected faces" },
+            new { command = "delete_faces", description = "Delete selected faces" },
+            new { command = "flip_normals", description = "Flip normals on selected faces" },
+            new { command = "merge_vertices", description = "Merge selected vertices", args = new { mode = "center|first|last" } },
+            new { command = "duplicate", description = "Duplicate selected faces" },
+            new { command = "undo", description = "Undo last action" },
+            new { command = "redo", description = "Redo last undone action" },
+            new { command = "camera_orbit", description = "Orbit camera", args = new { yaw = "degrees", pitch = "degrees" } },
+            new { command = "camera_pan", description = "Pan camera", args = new { x = "float", y = "float" } },
+            new { command = "camera_zoom", description = "Zoom camera", args = new { delta = "float" } },
+            new { command = "camera_reset", description = "Reset camera to default position" },
+            new { command = "camera_front", description = "Set camera to front view" },
+            new { command = "camera_right", description = "Set camera to right view" },
+            new { command = "camera_top", description = "Set camera to top view" },
+            new { command = "camera_ortho", description = "Toggle orthographic projection" },
+            new { command = "delete_object", description = "Delete active or named object", args = new { name = "string (optional)" } },
+            new { command = "scene_clear", description = "Remove all objects from scene" },
+            new { command = "toggle_wireframe", description = "Toggle wireframe rendering" },
+        };
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private static CommandResult Ok(string command, string message, object data = null) =>
+        new() { Success = true, Command = command, Message = message, Data = data };
+
+    private static CommandResult Fail(string command, string message) =>
+        new() { Success = false, Command = command, Message = message };
+
+    private static string GetStringArg(Dictionary<string, JsonElement> args, string key)
+    {
+        if (args != null && args.TryGetValue(key, out var el) && el.ValueKind == JsonValueKind.String)
+            return el.GetString();
+        return null;
+    }
+
+    private static float GetFloatArg(Dictionary<string, JsonElement> args, string key, float defaultValue)
+    {
+        if (args != null && args.TryGetValue(key, out var el) && el.ValueKind == JsonValueKind.Number)
+            return el.GetSingle();
+        return defaultValue;
+    }
+
+    #endregion
+}

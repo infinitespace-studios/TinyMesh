@@ -2,6 +2,7 @@
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using TinyMesh.Debug;
 using TinyMesh.Editor;
 using TinyMesh.UI;
 using ImGuiNET;
@@ -14,6 +15,7 @@ public class Game1 : Game
     private SpriteBatch _spriteBatch;
     private EditorState _editorState;
     private IUIBackend _uiBackend;
+    private DebugServer _debugServer;
 
     public Game1()
     {
@@ -35,6 +37,9 @@ public class Game1 : Game
 
         Theme.Apply();
 
+        _debugServer = new DebugServer(GraphicsDevice);
+        _debugServer.Start();
+
         base.Initialize();
     }
 
@@ -49,12 +54,15 @@ public class Game1 : Game
             Exit();
 
         _editorState.Update(gameTime);
+        _debugServer.ProcessCommands(_editorState);
 
         base.Update(gameTime);
     }
 
     protected override void Draw(GameTime gameTime)
     {
+        _debugServer.BeginCapture();
+
         var bg = Theme.ViewportBg;
         GraphicsDevice.Clear(new Color(bg.X, bg.Y, bg.Z, bg.W));
 
@@ -63,6 +71,8 @@ public class Game1 : Game
         _uiBackend.BeginFrame(gameTime);
         DrawUI();
         _uiBackend.EndFrame();
+
+        _debugServer.EndCapture(_spriteBatch);
 
         base.Draw(gameTime);
     }
@@ -82,6 +92,7 @@ public class Game1 : Game
     {
         if (disposing)
         {
+            _debugServer?.Dispose();
             _editorState?.Dispose();
             (_uiBackend as IDisposable)?.Dispose();
         }
