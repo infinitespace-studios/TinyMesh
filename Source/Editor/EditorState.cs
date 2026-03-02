@@ -148,7 +148,9 @@ public class EditorState : IDisposable
 
         var io = ImGui.GetIO();
         bool keyboardFree = !io.WantCaptureKeyboard;
-        bool mouseFree = !io.WantCaptureMouse;
+        // Use IsWindowHovered instead of WantCaptureMouse — the latter returns true
+        // even over the 3D viewport background since there's no ImGui dockspace.
+        bool mouseFree = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
 
         // Undo/Redo keybinds
         if (keyboardFree)
