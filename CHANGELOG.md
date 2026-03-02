@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- FileDialog utility (ImGui-based file browser for Open/Save/Export)
+- File menu fully wired: New, Open (.tmesh/.obj/.gltf/.glb), Save, Save As, Export OBJ, Export glTF, Quit
+- Edit menu Undo/Redo wired to CommandStack with enabled/disabled states
+- Loop Cut wired to Mesh menu and context menu (Ctrl+R)
+- Duplicate wired to Mesh menu and context menu (Shift+D)
+
 ## [0.12.0] — Stage 12: Performance
 
 ### Added

@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
@@ -5,6 +6,8 @@ using MonoGame.ImGuiNet;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
+using TinyMesh.IO;
+using TinyMesh.UI.Dialogs;
 using TinyMesh.UI.Panels;
 
 namespace TinyMesh.UI;
@@ -17,6 +20,8 @@ public static class DockLayout
     private static float _fps;
     private static float _fpsTimer;
     private static int _frameCount;
+    private static readonly FileDialog _fileDialog = new();
+    private static string _currentFilePath;
 
     public static void Render(EditorState editorState, ImGuiRenderer imGuiRenderer = null)
     {
@@ -36,6 +41,7 @@ public static class DockLayout
 
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
+        _fileDialog.Render();
     }
 
     private static void UpdateFps()
@@ -57,21 +63,117 @@ public static class DockLayout
 
         if (ImGui.BeginMenu("File"))
         {
-            ImGui.MenuItem("New");
-            ImGui.MenuItem("Open");
-            ImGui.MenuItem("Save");
-            ImGui.MenuItem("Save As");
-            ImGui.MenuItem("Export (OBJ)");
-            ImGui.MenuItem("Export (glTF)");
+            if (ImGui.MenuItem("New"))
+            {
+                editorState.Scene.Objects.Clear();
+                _currentFilePath = null;
+            }
+            if (ImGui.MenuItem("Open"))
+            {
+                _fileDialog.OpenDialog(FileDialog.DialogMode.Open, "Open File",
+                    "*.tmesh|*.obj|*.gltf|*.glb", ".tmesh", path =>
+                    {
+                        try
+                        {
+                            var ext = System.IO.Path.GetExtension(path).ToLowerInvariant();
+                            if (ext == ".tmesh")
+                            {
+                                var loaded = TinyMeshFormat.Load(path);
+                                editorState.Scene.Objects.Clear();
+                                foreach (var obj in loaded.Objects)
+                                    editorState.Scene.AddObject(obj.Name, obj.Mesh).Transform = obj.Transform;
+                                _currentFilePath = path;
+                            }
+                            else if (ext == ".obj")
+                            {
+                                var mesh = ObjImporter.Import(path);
+                                var name = System.IO.Path.GetFileNameWithoutExtension(path);
+                                editorState.Scene.AddObject(name, mesh);
+                            }
+                            else if (ext is ".gltf" or ".glb")
+                            {
+                                var mesh = GltfImporter.Import(path);
+                                var name = System.IO.Path.GetFileNameWithoutExtension(path);
+                                editorState.Scene.AddObject(name, mesh);
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Debug.WriteLine($"Open failed: {ex.Message}");
+                        }
+                    });
+            }
+            if (ImGui.MenuItem("Save", "Ctrl+S"))
+            {
+                if (!string.IsNullOrEmpty(_currentFilePath))
+                {
+                    try { TinyMeshFormat.Save(_currentFilePath, editorState.Scene); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Save failed: {ex.Message}"); }
+                }
+                else
+                {
+                    _fileDialog.OpenDialog(FileDialog.DialogMode.Save, "Save As",
+                        "*.tmesh", ".tmesh", path =>
+                        {
+                            try
+                            {
+                                TinyMeshFormat.Save(path, editorState.Scene);
+                                _currentFilePath = path;
+                            }
+                            catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Save failed: {ex.Message}"); }
+                        });
+                }
+            }
+            if (ImGui.MenuItem("Save As"))
+            {
+                _fileDialog.OpenDialog(FileDialog.DialogMode.Save, "Save As",
+                    "*.tmesh", ".tmesh", path =>
+                    {
+                        try
+                        {
+                            TinyMeshFormat.Save(path, editorState.Scene);
+                            _currentFilePath = path;
+                        }
+                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Save failed: {ex.Message}"); }
+                    });
+            }
+            if (ImGui.MenuItem("Export (OBJ)"))
+            {
+                _fileDialog.OpenDialog(FileDialog.DialogMode.Export, "Export OBJ",
+                    "*.obj", ".obj", path =>
+                    {
+                        try { ObjExporter.ExportScene(path, editorState.Scene); }
+                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Export failed: {ex.Message}"); }
+                    });
+            }
+            if (ImGui.MenuItem("Export (glTF)"))
+            {
+                _fileDialog.OpenDialog(FileDialog.DialogMode.Export, "Export glTF",
+                    "*.gltf|*.glb", ".gltf", path =>
+                    {
+                        try
+                        {
+                            var mesh = editorState.Scene.ActiveObject?.Mesh ?? editorState.Scene.Objects.FirstOrDefault()?.Mesh;
+                            if (mesh != null)
+                                GltfExporter.Export(path, mesh);
+                        }
+                        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Export failed: {ex.Message}"); }
+                    });
+            }
             ImGui.Separator();
-            ImGui.MenuItem("Quit");
+            if (ImGui.MenuItem("Quit"))
+            {
+                Environment.Exit(0);
+            }
             ImGui.EndMenu();
         }
 
         if (ImGui.BeginMenu("Edit"))
         {
-            ImGui.MenuItem("Undo", "Ctrl+Z");
-            ImGui.MenuItem("Redo", "Ctrl+Shift+Z");
+            if (ImGui.MenuItem("Undo", "Ctrl+Z", false, editorState.CommandStack.CanUndo))
+                editorState.CommandStack.Undo();
+            if (ImGui.MenuItem("Redo", "Ctrl+Shift+Z", false, editorState.CommandStack.CanRedo))
+                editorState.CommandStack.Redo();
             ImGui.Separator();
             ImGui.MenuItem("Preferences");
             ImGui.EndMenu();
@@ -128,6 +230,18 @@ public static class DockLayout
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
                     MeshOperations.FlipNormals(activeMesh, selectedFaces);
+            }
+            if (ImGui.MenuItem("Loop Cut", "Ctrl+R", false, inEditMode && activeMesh != null))
+            {
+                var selectedEdges = editorState.SelectionManager.GetSelectedEdges(activeMesh).ToList();
+                if (selectedEdges.Count > 0)
+                    MeshOperations.LoopCut(activeMesh, selectedEdges[0]);
+            }
+            if (ImGui.MenuItem("Duplicate", "Shift+D", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                    MeshOperations.DuplicateFaces(activeMesh, selectedFaces);
             }
             ImGui.EndMenu();
         }
@@ -224,6 +338,16 @@ public static class DockLayout
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
                         if (faces.Count > 0) MeshOperations.FlipNormals(ctxMesh, faces);
+                    }
+                    if (ImGui.MenuItem("Loop Cut"))
+                    {
+                        var edges = editorState.SelectionManager.GetSelectedEdges(ctxMesh).ToList();
+                        if (edges.Count > 0) MeshOperations.LoopCut(ctxMesh, edges[0]);
+                    }
+                    if (ImGui.MenuItem("Duplicate"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0) MeshOperations.DuplicateFaces(ctxMesh, faces);
                     }
                 }
                 else
