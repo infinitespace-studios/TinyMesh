@@ -33,7 +33,7 @@
 | **Visual feedback** | ✅ Committed | Selected object highlight, edit mode indicators, 3-axis gizmo |
 | **Axis constraints** | ✅ Committed | Object mode X/Y/Z lock + Shift+axis exclusion, edit mode Shift+axis |
 
-### 🔲 Remaining Work — Session 5 Plan
+### ✅ Session 5 Work — Completed
 
 #### Bug Fixes
 
