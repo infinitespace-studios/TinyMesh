@@ -70,8 +70,8 @@ public class ExtrudeTool : ITool
             return;
         }
 
-        // Mouse Y moves extruded faces along their normal
-        float delta = -input.MouseDelta.Y * 0.002f * camera.Distance;
+        // Mouse movement extrudes along face normal (up or right = outward)
+        float delta = (-input.MouseDelta.Y + input.MouseDelta.X) * 0.002f * camera.Distance;
         if (MathF.Abs(delta) > 0f)
         {
             _extrudeDistance += delta;
