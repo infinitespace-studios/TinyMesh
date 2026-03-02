@@ -2,27 +2,23 @@
 
 ## Progress Summary
 
-**Last updated**: 2026-03-02 (Session 3) | **Current version**: v0.4.0 + Stage 5-12 work | **Tests**: 119 passing | **Build**: ✅ clean
+**Last updated**: 2026-03-02 (Session 4) | **Current version**: v0.12.0 | **Tests**: 119 passing | **Build**: ✅ clean
 
-### ✅ Completed Stages (tagged)
+### ✅ Completed Stages (all tagged)
 | Stage | Version | Summary |
 |-------|---------|---------|
 | **Stage 1**: Foundation | v0.1.0 | Project structure, ImGui.NET integration, dark theme, dockable layout, EditorState, Game1 refactor |
 | **Stage 2**: 3D Viewport | v0.2.0 | Orbit camera (Blender-style), grid/gizmo shaders, InputManager, GridRenderer, ViewportPanel with render-to-texture |
 | **Stage 3**: Mesh Core | v0.3.0 | Half-edge mesh data structure, 6 primitive generators, MeshValidator, 38 mesh tests |
 | **Stage 4**: Rendering | v0.4.0 | FlatShading/EdgeOutline/Selection shaders, MeshRenderer, Scene graph, primitive creation from menus |
-
-### ✅ Completed Stages (untagged, need git tags)
-| Stage | Status | Summary |
-|-------|--------|---------|
-| **Stage 5**: Selection & Transforms | ✅ Committed + CHANGELOG | Ray math (Möller-Trumbore), RayCaster, SelectionManager, SelectTool/MoveTool/RotateTool/ScaleTool, SelectionRenderer, wired into EditorState. 18 tests. |
-| **Stage 6**: Mesh Editing | ✅ Committed + CHANGELOG | MeshOperations: extrude, loop cut, subdivide, delete, dissolve, merge, flip normals, duplicate. 15 tests. |
-| **Stage 7**: Undo/Redo | ✅ Committed + CHANGELOG | ICommand, CommandStack (100-depth), TransformCommand, MeshSnapshot, 6 mesh editing commands, Ctrl+Z/Ctrl+Shift+Z. 17 tests. |
-| **Stage 8**: Texturing | ✅ Committed + CHANGELOG | PaletteManager (256-color runtime palette), per-face color storage, UVMapper, FaceColorPicker, PalettePanel, MeshRenderer updated for face colors |
-| **Stage 9**: File I/O | ✅ Committed + CHANGELOG | .tmesh binary format, OBJ import/export, glTF/GLB via SharpGLTF, round-trip tests |
-| **Stage 10**: UI Polish | ✅ Committed + CHANGELOG | PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, StatusBar, PalettePanel, ProfilerPanel |
-| **Stage 11**: Gamepad | ✅ Committed + CHANGELOG | GamepadMapping, gamepad camera controls in ViewportPanel, KeyBindConfig with JSON save/load |
-| **Stage 12**: Performance | ✅ Committed + CHANGELOG | ProfilerPanel (FPS graph, memory), wireframe toggle, buffer invalidation |
+| **Stage 5**: Selection & Transforms | v0.5.0 | Ray math (Möller-Trumbore), RayCaster, SelectionManager, SelectTool/MoveTool/RotateTool/ScaleTool, SelectionRenderer. 18 tests. |
+| **Stage 6**: Mesh Editing | v0.6.0 | MeshOperations: extrude, loop cut, subdivide, delete, dissolve, merge, flip normals, duplicate. 15 tests. |
+| **Stage 7**: Undo/Redo | v0.7.0 | ICommand, CommandStack (100-depth), TransformCommand, MeshSnapshot, 6 mesh editing commands, Ctrl+Z/Ctrl+Shift+Z. 17 tests. |
+| **Stage 8**: Texturing | v0.8.0 | PaletteManager (256-color runtime palette), per-face color storage, UVMapper, FaceColorPicker, PalettePanel |
+| **Stage 9**: File I/O | v0.9.0 | .tmesh binary format, OBJ import/export, glTF/GLB via SharpGLTF, round-trip tests |
+| **Stage 10**: UI Polish | v0.10.0 | PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, StatusBar, PalettePanel, ProfilerPanel |
+| **Stage 11**: Gamepad | v0.11.0 | GamepadMapping, gamepad camera controls in ViewportPanel, KeyBindConfig with JSON save/load |
+| **Stage 12**: Performance | v0.12.0 | ProfilerPanel (FPS graph, memory), wireframe toggle, buffer invalidation |
 
 ### 🔧 Debug Tooling
 | Feature | Status | Summary |
@@ -32,10 +28,7 @@
 ### 🔲 Remaining Work
 | Task | What's Needed |
 |------|--------------|
-| **Git tags** | Create tags v0.5.0 through v0.12.0 for completed stages |
-| **Integration review** | Stages 8-12 were built in parallel — verify all panels are wired correctly via visual inspection |
-| **Mesh editing menus** | Wire remaining context menu items (loop cut tool) to MeshOperations |
-| **File I/O menus** | Wire File menu items (Open, Save, Export) to IO classes |
+| **Integration review** | Verify all panels are wired correctly via visual inspection |
 
 ### ⚠️ Verification Protocol
 Use the **debug_ui skill** (`.copilot/skills/debug_ui/SKILL.md`) to verify stages visually:
@@ -115,7 +108,8 @@ Tests/ (119 tests total)
 1. Run `dotnet test` to confirm 119 tests pass
 2. Run the app and use `curl http://localhost:9823/status` to verify debug server
 3. Check remaining work table above for next tasks
-4. Use the verification protocol to confirm any visual changes
+4. All stages (1-12) are tagged v0.1.0 through v0.12.0
+5. Use the verification protocol to confirm any visual changes
 
 ---
 
