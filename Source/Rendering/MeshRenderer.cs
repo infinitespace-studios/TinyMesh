@@ -180,13 +180,8 @@ namespace TinyMesh.Rendering
                     _flatShadingEffect.Parameters["Projection"].SetValue(camera.Projection);
                     _flatShadingEffect.Parameters["LightDirection"].SetValue(new Vector3(0.4f, 0.7f, 0.5f));
                     _flatShadingEffect.Parameters["AmbientIntensity"].SetValue(0.25f);
-
-                    // Bind palette texture directly on the device (more reliable on OpenGL)
                     if (PaletteTexture != null)
-                    {
-                        _graphicsDevice.Textures[0] = PaletteTexture;
-                        _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
-                    }
+                        _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
@@ -195,6 +190,12 @@ namespace TinyMesh.Rendering
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
                     {
                         pass.Apply();
+                        // Bind palette texture after pass.Apply to ensure it isn't overwritten
+                        if (PaletteTexture != null)
+                        {
+                            _graphicsDevice.Textures[0] = PaletteTexture;
+                            _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+                        }
                         _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
                 }
