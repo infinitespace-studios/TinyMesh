@@ -32,6 +32,94 @@
 | **Object mode transforms** | ✅ Committed | Click-to-select, G/R/S with confirm/cancel, sensitivity tuning |
 | **Visual feedback** | ✅ Committed | Selected object highlight, edit mode indicators, 3-axis gizmo |
 | **Axis constraints** | ✅ Committed | Object mode X/Y/Z lock + Shift+axis exclusion, edit mode Shift+axis |
+| **Edit mode selection** | ✅ Committed | SelectTool always runs, IsWindowHovered mouse guard, face/edge/vertex click-select |
+| **Edit mode tools** | ✅ Committed | Move/Rotate/Scale work in Face & Edge modes, ExtrudeTool (E), LoopCutTool (Ctrl+R) |
+| **File dialogs** | ✅ Committed | Save/Export dialog filename persistence fix |
+| **Scene hierarchy** | ✅ Committed | Fixed PopStyleColor underflow on object select |
+| **Camera** | ✅ Committed | Fixed reversed horizontal orbit |
+| **Extrude** | ✅ Committed | Only moves new vertices, camera-relative direction |
+
+### 🔲 Session 6 Plan — Texture Color Assignment
+
+#### Overview
+Wire the existing palette system to mesh face colors. The palette panel displays colors and allows selection, but currently no color is applied to meshes. Phase 1 uses vertex colors (already working in the renderer). Palette UV is also stored for future texture-based rendering.
+
+#### Current State
+- **PaletteManager**: Generates 16×16 (256-color) palette texture, has `GetUV(x,y)` for cell centers, `LoadCustomPalette(path)` exists
+- **PalettePanel**: Shows palette, tracks `SelectedColor`, `SelectedPaletteUV`, `HasSelection`
+- **UVMapper.AssignFaceColor**: Stores both RGB color AND palette UV on the face
+- **HalfEdgeMesh**: Has `FaceColors` dict (per-face Color) and `FacePaletteUVs` dict (per-face Vector2)
+- **MeshRenderer**: Builds `VertexPositionNormalColor` — uses `mesh.GetFaceColor(face)` per-face, duplicates vertices for flat shading
+- **FlatShading.fx**: Takes Position/Normal/Color, Lambertian lighting on vertex color. No texture sampling.
+
+#### Tasks
+
+**TEX-6: PaintCommand for undo/redo**
+- Create `Source/Core/Commands/PaintCommand.cs` using MeshSnapshot pattern
+- Capture mesh state before painting, restore on undo
+- **File**: New `Source/Core/Commands/PaintCommand.cs`
+
+**TEX-1: Wire palette color to face painting**
+- Add `ApplyPaletteColor` method to EditorState
+- When palette color selected + faces/object selected, call `UVMapper.AssignFaceColor` for each target face
+- Mark mesh dirty after painting
+- **Files**: `Source/Editor/EditorState.cs`
+
+**TEX-2: Add "Apply Color" button in PalettePanel**
+- Add "Apply to Selection" button below the palette
+- Add `OnColorApplied` Action callback on PalettePanel
+- Wire in EditorState to call `ApplyPaletteColor`
+- **Files**: `Source/UI/Panels/PalettePanel.cs`, `Source/Editor/EditorState.cs`
+
+**TEX-3: Object-level color assignment**
+- In Object mode with active object, Apply sets ALL faces to selected color
+- Iterate `mesh.Faces`, call `UVMapper.AssignFaceColor` for each
+- Wrap in PaintCommand for undo
+- **Files**: `Source/Editor/EditorState.cs`
+
+**TEX-4: Face-level color assignment**
+- In Edit/Face mode with selected faces, Apply sets only selected faces
+- Use `selection.GetSelectedFaces(mesh)`, wrap in PaintCommand
+- **Files**: `Source/Editor/EditorState.cs`
+
+**TEX-5: Custom palette loading**
+- Add "Load Palette" button to PalettePanel
+- Opens FileDialog with `*.png` filter
+- Calls `PaletteManager.LoadCustomPalette(path)` (already exists)
+- **Files**: `Source/UI/Panels/PalettePanel.cs`, `Source/UI/DockLayout.cs`
+
+**TEX-7: Verify visual feedback**
+- After painting, verify mesh visually updates (MarkDirty called)
+- Test via debug server: paint face, screenshot
+- **Files**: Verification only
+
+**TEX-8: Eyedropper color picker (nice-to-have)**
+- Shift+click on face in Face mode reads face color → sets PalettePanel selection
+- Find nearest palette cell match
+- **Files**: `Source/Editor/EditorState.cs`, `Source/UI/Panels/PalettePanel.cs`
+
+#### Implementation Order
+```
+TEX-6 (PaintCommand)              — standalone, create first
+    ↓
+TEX-1 (wire palette → faces)     — needs TEX-6
+    ↓
+TEX-2 (Apply button in UI)       — needs TEX-1
+TEX-3 (object-level paint)       — needs TEX-1
+TEX-4 (face-level paint)         — needs TEX-1
+    ↓
+TEX-5 (custom palette load)      — standalone, parallel
+TEX-7 (visual verification)      — after TEX-3/4
+TEX-8 (eyedropper)              — after TEX-4
+```
+
+#### Files to Create
+- `Source/Core/Commands/PaintCommand.cs`
+
+#### Files to Modify
+- `Source/Editor/EditorState.cs` — paint methods, palette wiring
+- `Source/UI/Panels/PalettePanel.cs` — Apply button, callback, Load Palette button
+- `Source/UI/DockLayout.cs` — optional menu item for Load Palette
 
 ### ✅ Session 5 Work — Completed
 
