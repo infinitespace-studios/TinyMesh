@@ -22,6 +22,9 @@ public class PalettePanel
     /// <summary>Callback invoked when the user clicks "Load Palette".</summary>
     public Action OnLoadPaletteRequested { get; set; }
 
+    /// <summary>Status message shown after apply attempts.</summary>
+    public string StatusMessage { get; set; }
+
     private IntPtr _paletteTextureId;
     private bool _textureBound;
     private int _selectedX;
@@ -83,6 +86,10 @@ public class PalettePanel
             if (ImGui.Button("Apply to Selection"))
             {
                 OnColorApplied?.Invoke();
+            }
+            if (!string.IsNullOrEmpty(StatusMessage))
+            {
+                ImGui.TextWrapped(StatusMessage);
             }
         }
         else

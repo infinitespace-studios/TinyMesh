@@ -446,11 +446,17 @@ public class EditorState : IDisposable
     public void ApplyPaletteColor()
     {
         if (!PalettePanel.HasSelection)
+        {
+            PalettePanel.StatusMessage = "No color selected.";
             return;
+        }
 
         var active = Scene.ActiveObject;
         if (active?.Mesh == null)
+        {
+            PalettePanel.StatusMessage = "No object selected.";
             return;
+        }
 
         var mesh = active.Mesh;
         var color = new Color(
@@ -474,15 +480,20 @@ public class EditorState : IDisposable
         }
         else
         {
+            PalettePanel.StatusMessage = "Switch to Object or Face mode.";
             return;
         }
 
         if (targetFaces.Count == 0)
+        {
+            PalettePanel.StatusMessage = "No faces to paint.";
             return;
+        }
 
         var cmd = new PaintCommand(mesh, targetFaces, color, paletteUV);
         CommandStack.Execute(cmd);
         MeshRenderer.MarkDirty(active);
+        PalettePanel.StatusMessage = $"Painted {targetFaces.Count} face(s).";
     }
 
     public void Dispose()
