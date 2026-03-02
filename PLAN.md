@@ -33,10 +33,164 @@
 | **Visual feedback** | ✅ Committed | Selected object highlight, edit mode indicators, 3-axis gizmo |
 | **Axis constraints** | ✅ Committed | Object mode X/Y/Z lock + Shift+axis exclusion, edit mode Shift+axis |
 
-### 🔲 Remaining Work
-| Task | What's Needed |
-|------|--------------|
-| **Integration review** | Verify all panels are wired correctly via visual inspection |
+### 🔲 Remaining Work — Session 5 Plan
+
+#### Bug Fixes
+
+**BF-1: Object mode Z-axis rotation does nothing**
+- **Root cause**: In `EditorState.UpdateObjectMode`, the `ObjectTransformMode.Rotate` case builds `rotation = new Vector3(-mouseDelta.Y * sensitivity, mouseDelta.X * sensitivity, 0f)` — the Z component is hardcoded to 0. When user presses Z to lock, `ApplyAxisConstraint` multiplies `0 * 1 = 0`, so Z rotation is always zero.
+- **Fix**: Map one mouse axis to Z rotation. When axis constraint is Z (`Vector3.UnitZ`), use `mouseDelta.X` for Z rotation instead of Y-axis. When no constraint or non-Z constraint, keep current X/Y mapping. The simplest approach:
+  ```
+  var rotation = new Vector3(-mouseDelta.Y * sensitivity, mouseDelta.X * sensitivity, mouseDelta.X * sensitivity);
+  ```
+  Then `ApplyAxisConstraint` will zero out the axes that aren't active. However this means unconstrained rotation would roll (Z) as well as pitch+yaw. A cleaner approach: compute all three components, but when unconstrained, zero out Z explicitly:
+  ```csharp
+  var rotation = new Vector3(-mouseDelta.Y * sensitivity, mouseDelta.X * sensitivity, mouseDelta.X * sensitivity);
+  if (_objectAxisConstraint.HasValue)
+      rotation = ApplyAxisConstraint(rotation, _objectAxisConstraint.Value);
+  else
+      rotation = new Vector3(rotation.X, rotation.Y, 0f); // no Z roll when unconstrained
+  ```
+- **File**: `Source/Editor/EditorState.cs` — `UpdateObjectMode`, `ObjectTransformMode.Rotate` case (~line 255)
+
+---
+
+#### Feature: Edit Mode Visual Distinction (VIZ)
+
+**VIZ-1: Face mode needs visual indicators**
+- **Problem**: In Face mode, `DrawModeIndicators` in `SelectionRenderer.cs` does nothing — there is no visual way to tell you're in Face mode vs just looking at the mesh in Object mode.
+- **Fix**: In `SelectionRenderer.DrawModeIndicators`, add a Face mode case that draws a subtle translucent overlay on ALL faces (not just selected ones). Use a muted color like `(0.3, 0.4, 0.7, 0.08)` for unselected faces, and the existing `Theme.SelectFace` (alpha 0.30) for selected faces. This gives a visible "tint" over the whole mesh in Face mode.
+- **Implementation**: Add a `DrawAllFaceOverlay` method that iterates `mesh.Faces`, fan-triangulates each face, and draws with alpha blending. Skip faces that are in `selection.SelectedFaceIds` (those get drawn brighter by existing code).
+- **File**: `Source/Rendering/SelectionRenderer.cs` — add `case SelectionMode.Face:` to `DrawModeIndicators`, add `DrawAllFaceOverlay` method
+
+**VIZ-2: Make mode indicators more distinct**
+- **Problem**: Vertex dots and edge highlights are too subtle — hard to tell you've switched modes.
+- **Fix**: Increase alpha/brightness of mode indicators slightly. Vertex mode dots: `(0.6, 0.65, 0.8, 0.85)` (up from 0.7 alpha). Edge mode lines: `(0.5, 0.55, 0.75, 0.75)` (up from 0.6 alpha). These are still muted but more visible.
+- **File**: `Source/Rendering/SelectionRenderer.cs` — `DrawAllVertexDots` and `DrawAllEdgeHighlights` color constants
+
+**VIZ-3: StatusBar or on-screen text showing current mode**
+- **Problem**: Even with visual indicators, a text label confirming the current mode would help.
+- **Fix**: In `StatusBar.cs`, add the current selection sub-mode (Vertex/Edge/Face) display next to the existing Object/Edit mode display. Format: `Edit Mode — Face` or `Object Mode`.
+- **File**: `Source/UI/Panels/StatusBar.cs`
+
+---
+
+#### Feature: Edit Mode Selection Visual Feedback (SEL)
+
+**SEL-1: Verify face/edge/vertex selection works correctly**
+- **Problem**: User reports clicking doesn't seem to select elements. Need to verify that `SelectTool` + `RayCaster.CastAgainstMesh` is working for all three modes. The code exists but may have issues with raycasting accuracy, especially for edges and vertices where hit radii may be too small.
+- **Investigation**: Test selection in each mode. If vertex/edge picking radii are too small, increase `VertexRadiusFactor` and `EdgeScreenThreshold` in `RayCaster.cs`.
+- **Files**: `Source/Editor/Selection/RayCaster.cs`, `Source/Editor/Tools/SelectTool.cs`
+
+**SEL-2: Selected face highlighting needs to be more visible**
+- **Problem**: `Theme.SelectFace` is only 30% alpha blue overlay — very subtle, easy to miss.
+- **Fix**: Increase face selection alpha to 0.45 and add a bright edge outline around selected faces. When a face is selected, also draw its boundary edges in `Theme.SelectEdge` color with thicker lines (if possible with BasicEffect, or just draw them).
+- **File**: `Source/UI/Theme.cs` (alpha), `Source/Rendering/SelectionRenderer.cs` (edge outline for selected faces)
+
+---
+
+#### Feature: Edit Mode Transforms for Faces/Edges (XFORM)
+
+**XFORM-1: MoveTool should work in Face and Edge modes**
+- **Problem**: `MoveTool.Update` checks `selection.CurrentMode == SelectionMode.Vertex` and returns early otherwise. Moving faces and edges is essential.
+- **Fix**: Remove the vertex-only check. For all modes, resolve selected elements to their vertices:
+  - **Face mode**: `selection.SelectedFaceIds` → get each face's vertices via `face.GetVertices()`
+  - **Edge mode**: `selection.SelectedEdgeIds` → get each edge's `Origin` and `Destination` vertices
+  - **Vertex mode**: direct vertex access (current behavior)
+  - Create a helper `GetAffectedVertices(SelectionManager selection, HalfEdgeMesh mesh)` that returns the unique set of vertices to transform regardless of mode.
+- **Files**: `Source/Editor/Tools/MoveTool.cs`, and share the helper (could be a static method on `SelectionManager` or a new utility)
+
+**XFORM-2: RotateTool should work in Face and Edge modes**
+- Same pattern as XFORM-1. `RotateTool` also checks for Vertex mode only.
+- **Fix**: Use the same `GetAffectedVertices` helper to resolve vertices from faces/edges.
+- **File**: `Source/Editor/Tools/RotateTool.cs`
+
+**XFORM-3: ScaleTool should work in Face and Edge modes**
+- Same pattern as XFORM-1/2.
+- **Fix**: Use `GetAffectedVertices` helper. Scale works the same — scale vertex positions relative to pivot.
+- **File**: `Source/Editor/Tools/ScaleTool.cs`
+
+**XFORM-4: Shared vertex resolution helper**
+- Create `SelectionHelper.GetAffectedVertices(SelectionManager, HalfEdgeMesh)` that returns `List<Vertex>` from whatever is currently selected, regardless of mode.
+- **File**: New file `Source/Editor/Selection/SelectionHelper.cs`
+
+---
+
+#### Feature: Extrude Faces (EXT)
+
+**EXT-1: Create ExtrudeTool**
+- **Problem**: No `ExtrudeTool.cs` exists. `MeshOperations.ExtrudeFaces` and `ExtrudeCommand` exist but aren't wired to any tool or hotkey.
+- **Implementation**: Create `Source/Editor/Tools/ExtrudeTool.cs` implementing `ITool`:
+  - Activated by pressing **E** key in Edit mode (Face mode only, or at least require face selection)
+  - On activation: capture selected faces from `SelectionManager.SelectedFaceIds`
+  - Execute `ExtrudeCommand` to create the extruded geometry
+  - Immediately enter a "move along normal" mode: mouse Y movement extrudes the new faces along their averaged normal
+  - Left-click confirms, Escape/right-click undoes (pop the command from CommandStack)
+  - After confirm, select the newly created top faces
+- **Files**: New `Source/Editor/Tools/ExtrudeTool.cs`, wire in `Source/Editor/EditorState.cs` (add E key binding in `UpdateEditMode`, initialize tool)
+
+**EXT-2: Wire extrude to UI menus**
+- The Mesh menu and context menu in `DockLayout.cs` already have Extrude entries but they call `MeshOperations.ExtrudeFaces` directly (from Session 3 wiring).
+- **Verify**: Make sure menu extrude also uses `ExtrudeCommand` for undo support. If it doesn't, wrap it.
+- **File**: `Source/UI/DockLayout.cs`
+
+---
+
+#### Feature: Loop Cut (LCUT)
+
+**LCUT-1: Create LoopCutTool**
+- **Problem**: No `LoopCutTool.cs` exists. `MeshOperations.LoopCut` exists but isn't wired.
+- **Implementation**: Create `Source/Editor/Tools/LoopCutTool.cs` implementing `ITool`:
+  - Activated by **Ctrl+R** in Edit mode
+  - **Preview phase**: As user hovers over edges, highlight the edge loop that would be cut (walk the loop using the same algorithm as `MeshOperations.LoopCut`). Draw preview lines using `SelectionRenderer` or a simple line draw.
+  - Left-click confirms: execute the loop cut via a `LoopCutCommand` (create if missing)
+  - Mouse wheel (or number input) could adjust `numCuts` parameter (start with 1)
+  - Escape cancels and returns to SelectTool
+- **Files**: New `Source/Editor/Tools/LoopCutTool.cs`, new `Source/Core/Commands/LoopCutCommand.cs` (if missing — check first), wire in `Source/Editor/EditorState.cs`
+
+**LCUT-2: Create LoopCutCommand**
+- Wrap `MeshOperations.LoopCut` in a command for undo/redo support.
+- Pattern: capture `MeshSnapshot` before, execute, capture after. Undo restores before, redo restores after.
+- **File**: `Source/Core/Commands/LoopCutCommand.cs` (check if it exists first — the DockLayout wiring from Session 3 may reference it)
+
+---
+
+#### Implementation Order & Dependencies
+
+```
+BF-1 (Z rotation fix)                    — standalone, do first
+    ↓
+VIZ-1, VIZ-2, VIZ-3 (mode visuals)       — standalone, can be parallel
+    ↓
+SEL-1, SEL-2 (selection feedback)         — depends on VIZ for testing
+    ↓
+XFORM-4 (vertex helper)                  — needed by XFORM-1/2/3
+    ↓
+XFORM-1, XFORM-2, XFORM-3 (transforms)  — depends on XFORM-4
+    ↓
+EXT-1, EXT-2 (extrude tool)              — depends on XFORM (uses same patterns)
+    ↓
+LCUT-1, LCUT-2 (loop cut tool)           — depends on EXT patterns
+    ↓
+Final build verification + commit
+```
+
+#### Files to Create
+- `Source/Editor/Selection/SelectionHelper.cs` (XFORM-4)
+- `Source/Editor/Tools/ExtrudeTool.cs` (EXT-1)
+- `Source/Editor/Tools/LoopCutTool.cs` (LCUT-1)
+- `Source/Core/Commands/LoopCutCommand.cs` (LCUT-2, if missing)
+
+#### Files to Modify
+- `Source/Editor/EditorState.cs` — Z rotation fix, E/Ctrl+R bindings, new tool init
+- `Source/Rendering/SelectionRenderer.cs` — face mode overlay, brighter indicators
+- `Source/UI/Panels/StatusBar.cs` — sub-mode display
+- `Source/UI/Theme.cs` — face selection alpha
+- `Source/Editor/Tools/MoveTool.cs` — remove vertex-only check, use helper
+- `Source/Editor/Tools/RotateTool.cs` — remove vertex-only check, use helper
+- `Source/Editor/Tools/ScaleTool.cs` — remove vertex-only check, use helper
+- `Source/Editor/Selection/RayCaster.cs` — possibly increase pick radii
+- `Source/UI/DockLayout.cs` — verify extrude menu uses command
 
 ### ⚠️ Verification Protocol
 Use the **debug_ui skill** (`.copilot/skills/debug_ui/SKILL.md`) to verify stages visually:
