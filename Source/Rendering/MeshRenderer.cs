@@ -188,7 +188,7 @@ namespace TinyMesh.Rendering
                     }
                 }
 
-                // Draw wireframe edges (skip when disabled for performance)
+                // Draw wireframe edges — selected objects use accent color
                 if (EnableWireframe && buffers.WireLineCount > 0)
                 {
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);
@@ -196,7 +196,7 @@ namespace TinyMesh.Rendering
                     var wvp = obj.Transform * camera.View * camera.Projection;
                     _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(wvp);
 
-                    var edgeColorVec = Theme.MeshEdge;
+                    var edgeColorVec = obj.IsSelected ? Theme.SelectEdge : Theme.MeshEdge;
                     _edgeOutlineEffect.Parameters["LineColor"].SetValue(
                         new Vector4(edgeColorVec.X, edgeColorVec.Y, edgeColorVec.Z, edgeColorVec.W));
 

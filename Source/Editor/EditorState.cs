@@ -48,6 +48,7 @@ public class EditorState : IDisposable
     public FaceColorPicker FaceColorPicker { get; private set; }
     public SelectionManager SelectionManager { get; private set; }
     public SelectionRenderer SelectionRenderer { get; private set; }
+    public GizmoRenderer GizmoRenderer { get; private set; }
     public CommandStack CommandStack { get; private set; }
 
     // Tool system
@@ -65,6 +66,7 @@ public class EditorState : IDisposable
     private Vector3 _objectRotateStart;
     private Vector3 _objectScaleStart;
     private Vector2 _objectTransformMouseStart;
+    private Vector3? _objectAxisConstraint;
 
     private Game _game;
 
@@ -86,6 +88,7 @@ public class EditorState : IDisposable
         FaceColorPicker = new FaceColorPicker();
         SelectionManager = new SelectionManager();
         SelectionRenderer = new SelectionRenderer(gd);
+        GizmoRenderer = new GizmoRenderer(gd, game.Content);
         CommandStack = new CommandStack();
 
         // Initialize tools
@@ -177,6 +180,7 @@ public class EditorState : IDisposable
             if (transforming)
             {
                 _objectTransformMode = ObjectTransformMode.None;
+                _objectAxisConstraint = null;
             }
             else
             {
@@ -197,6 +201,19 @@ public class EditorState : IDisposable
                 MeshRenderer.MarkDirty(active);
             }
             _objectTransformMode = ObjectTransformMode.None;
+            _objectAxisConstraint = null;
+        }
+
+        // Axis constraint during transform (X/Y/Z, Shift+X/Y/Z)
+        if (keyboardFree && transforming)
+        {
+            bool shift = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
+            if (InputManager.IsKeyPressed(Keys.X))
+                _objectAxisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
+            else if (InputManager.IsKeyPressed(Keys.Y))
+                _objectAxisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
+            else if (InputManager.IsKeyPressed(Keys.Z))
+                _objectAxisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
         }
 
         // Start transforms (G/R/S)
@@ -204,27 +221,15 @@ public class EditorState : IDisposable
         {
             if (InputManager.IsKeyPressed(Keys.G))
             {
-                _objectTransformMode = ObjectTransformMode.Move;
-                _objectMoveStart = active.Position;
-                _objectRotateStart = active.Rotation;
-                _objectScaleStart = active.Scale;
-                _objectTransformMouseStart = InputManager.MousePosition;
+                StartObjectTransform(active, ObjectTransformMode.Move);
             }
             else if (InputManager.IsKeyPressed(Keys.R))
             {
-                _objectTransformMode = ObjectTransformMode.Rotate;
-                _objectMoveStart = active.Position;
-                _objectRotateStart = active.Rotation;
-                _objectScaleStart = active.Scale;
-                _objectTransformMouseStart = InputManager.MousePosition;
+                StartObjectTransform(active, ObjectTransformMode.Rotate);
             }
             else if (InputManager.IsKeyPressed(Keys.S))
             {
-                _objectTransformMode = ObjectTransformMode.Scale;
-                _objectMoveStart = active.Position;
-                _objectRotateStart = active.Rotation;
-                _objectScaleStart = active.Scale;
-                _objectTransformMouseStart = InputManager.MousePosition;
+                StartObjectTransform(active, ObjectTransformMode.Scale);
             }
         }
 
@@ -241,25 +246,37 @@ public class EditorState : IDisposable
                     Vector3 forward = Vector3.Normalize(Camera.Target - Camera.Position);
                     Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
                     Vector3 up = Vector3.Cross(right, forward);
-                    active.Position = _objectMoveStart + right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+                    Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+                    if (_objectAxisConstraint.HasValue)
+                        movement = ApplyAxisConstraint(movement, _objectAxisConstraint.Value);
+                    active.Position = _objectMoveStart + movement;
                     break;
                 }
                 case ObjectTransformMode.Rotate:
                 {
-                    // Mouse X rotates around Y axis, mouse Y rotates around camera-right axis
                     float sensitivity = 0.3f;
-                    active.Rotation = _objectRotateStart + new Vector3(
-                        -mouseDelta.Y * sensitivity,
-                        mouseDelta.X * sensitivity,
-                        0f);
+                    var rotation = new Vector3(-mouseDelta.Y * sensitivity, mouseDelta.X * sensitivity, 0f);
+                    if (_objectAxisConstraint.HasValue)
+                        rotation = ApplyAxisConstraint(rotation, _objectAxisConstraint.Value);
+                    active.Rotation = _objectRotateStart + rotation;
                     break;
                 }
                 case ObjectTransformMode.Scale:
                 {
-                    // Mouse X for uniform scale
                     float scaleDelta = mouseDelta.X * 0.005f;
                     float factor = MathF.Max(0.01f, 1f + scaleDelta);
-                    active.Scale = _objectScaleStart * factor;
+                    if (_objectAxisConstraint.HasValue)
+                    {
+                        var c = _objectAxisConstraint.Value;
+                        active.Scale = new Vector3(
+                            _objectScaleStart.X * (c.X > 0 ? factor : 1f),
+                            _objectScaleStart.Y * (c.Y > 0 ? factor : 1f),
+                            _objectScaleStart.Z * (c.Z > 0 ? factor : 1f));
+                    }
+                    else
+                    {
+                        active.Scale = _objectScaleStart * factor;
+                    }
                     break;
                 }
             }
@@ -267,6 +284,22 @@ public class EditorState : IDisposable
             active.UpdateTransformFromComponents();
             MeshRenderer.MarkDirty(active);
         }
+    }
+
+    private void StartObjectTransform(SceneObject obj, ObjectTransformMode mode)
+    {
+        _objectTransformMode = mode;
+        _objectMoveStart = obj.Position;
+        _objectRotateStart = obj.Rotation;
+        _objectScaleStart = obj.Scale;
+        _objectTransformMouseStart = InputManager.MousePosition;
+        _objectAxisConstraint = null;
+    }
+
+    private static Vector3 ApplyAxisConstraint(Vector3 value, Vector3 constraint)
+    {
+        // constraint components are 0 or 1: 0 = locked out, 1 = allowed
+        return new Vector3(value.X * constraint.X, value.Y * constraint.Y, value.Z * constraint.Z);
     }
 
     private void SelectObjectByRay()
@@ -366,11 +399,19 @@ public class EditorState : IDisposable
             SelectionRenderer.Draw(gd, Camera, SelectionManager, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform);
         }
 
+        // Draw transform gizmo at active object
+        if (Scene.ActiveObject != null)
+        {
+            Vector3? activeAxis = _objectAxisConstraint;
+            GizmoRenderer.Draw(Camera, Scene.ActiveObject.Position, activeAxis);
+        }
+
         ViewportPanel.End(gd);
     }
 
     public void Dispose()
     {
+        GizmoRenderer?.Dispose();
         SelectionRenderer?.Dispose();
         MeshRenderer?.Dispose();
         PaletteManager?.Dispose();

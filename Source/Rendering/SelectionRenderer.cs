@@ -40,11 +40,16 @@ public class SelectionRenderer : IDisposable
 
     public void Draw(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh, Matrix worldTransform)
     {
-        if (mesh == null || !selection.HasSelection) return;
+        if (mesh == null) return;
 
         _effect.World = worldTransform;
         _effect.View = camera.View;
         _effect.Projection = camera.Projection;
+
+        // Always draw mode indicators for the active mesh in edit mode
+        DrawModeIndicators(gd, camera, selection, mesh);
+
+        if (!selection.HasSelection) return;
 
         // Draw selected faces as translucent overlay
         DrawSelectedFaces(gd, selection, mesh);
@@ -54,6 +59,113 @@ public class SelectionRenderer : IDisposable
 
         // Draw selected vertices as white dots
         DrawSelectedVertices(gd, camera, selection, mesh);
+    }
+
+    /// <summary>
+    /// Draws subtle visual indicators showing the current edit sub-mode on the mesh.
+    /// Vertex mode: dots at all vertices. Edge mode: all edges highlighted.
+    /// </summary>
+    private void DrawModeIndicators(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh)
+    {
+        switch (selection.CurrentMode)
+        {
+            case SelectionMode.Vertex:
+                DrawAllVertexDots(gd, camera, selection, mesh);
+                break;
+            case SelectionMode.Edge:
+                DrawAllEdgeHighlights(gd, selection, mesh);
+                break;
+            // Face mode: faces are already visible, no extra indicator needed
+        }
+    }
+
+    private void DrawAllVertexDots(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh)
+    {
+        var vertices = new List<VertexPositionColor>();
+        var unselectedColor = new Color(0.5f, 0.5f, 0.6f, 0.7f);
+        var selectedColor = new Color(Theme.SelectVertex.X, Theme.SelectVertex.Y, Theme.SelectVertex.Z, Theme.SelectVertex.W);
+
+        float dotSize = 0.025f * MathHelper.Clamp(camera.Distance * 0.1f, 0.5f, 3.0f);
+
+        Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+        Vector3 up = Vector3.Cross(right, forward);
+
+        foreach (var v in mesh.Vertices)
+        {
+            var p = v.Position;
+            var color = selection.SelectedVertexIds.Contains(v.Id) ? selectedColor : unselectedColor;
+            var r = right * dotSize;
+            var u = up * dotSize;
+
+            vertices.Add(new VertexPositionColor(p - r - u, color));
+            vertices.Add(new VertexPositionColor(p + r - u, color));
+            vertices.Add(new VertexPositionColor(p + r + u, color));
+
+            vertices.Add(new VertexPositionColor(p - r - u, color));
+            vertices.Add(new VertexPositionColor(p + r + u, color));
+            vertices.Add(new VertexPositionColor(p - r + u, color));
+        }
+
+        if (vertices.Count < 3) return;
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = NoCullRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
+        vb.SetData(vertices.ToArray());
+        gd.SetVertexBuffer(vb);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawPrimitives(PrimitiveType.TriangleList, 0, vertices.Count / 3);
+        }
+
+        vb.Dispose();
+        gd.BlendState = BlendState.Opaque;
+    }
+
+    private void DrawAllEdgeHighlights(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)
+    {
+        var vertices = new List<VertexPositionColor>();
+        var unselectedColor = new Color(0.4f, 0.45f, 0.6f, 0.6f);
+        var selectedColor = new Color(Theme.SelectEdge.X, Theme.SelectEdge.Y, Theme.SelectEdge.Z, Theme.SelectEdge.W);
+        var visited = new HashSet<(int, int)>();
+
+        foreach (var he in mesh.HalfEdges)
+        {
+            var dest = he.Destination;
+            if (dest == null) continue;
+
+            int a = System.Math.Min(he.Origin.Id, dest.Id);
+            int b = System.Math.Max(he.Origin.Id, dest.Id);
+            if (!visited.Add((a, b))) continue;
+
+            var color = selection.SelectedEdgeIds.Contains(he.Id) ? selectedColor : unselectedColor;
+            vertices.Add(new VertexPositionColor(he.Origin.Position, color));
+            vertices.Add(new VertexPositionColor(dest.Position, color));
+        }
+
+        if (vertices.Count < 2) return;
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = WireRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
+        vb.SetData(vertices.ToArray());
+        gd.SetVertexBuffer(vb);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+        }
+
+        vb.Dispose();
+        gd.BlendState = BlendState.Opaque;
     }
 
     private void DrawSelectedFaces(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)

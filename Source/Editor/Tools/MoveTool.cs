@@ -45,13 +45,14 @@ public class MoveTool : ITool
             return;
         }
 
-        // Axis constraints
+        // Axis constraints: X/Y/Z for single axis, Shift+X/Y/Z for plane (exclude axis)
+        bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
         if (input.IsKeyPressed(Keys.X))
-            _axisConstraint = Vector3.UnitX;
+            _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
         else if (input.IsKeyPressed(Keys.Y))
-            _axisConstraint = Vector3.UnitY;
+            _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
         else if (input.IsKeyPressed(Keys.Z))
-            _axisConstraint = Vector3.UnitZ;
+            _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
 
         // Confirm with left click
         if (input.IsMouseButtonPressed(MouseButton.Left))
@@ -82,8 +83,8 @@ public class MoveTool : ITool
 
             if (_axisConstraint.HasValue)
             {
-                var axis = _axisConstraint.Value;
-                movement = axis * Vector3.Dot(movement, axis);
+                var c = _axisConstraint.Value;
+                movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
             }
 
             foreach (var vertex in selection.GetSelectedVertices(mesh))

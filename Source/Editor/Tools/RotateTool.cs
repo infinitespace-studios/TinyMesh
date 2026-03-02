@@ -44,13 +44,14 @@ public class RotateTool : ITool
             return;
         }
 
-        // Axis constraints
+        // Axis constraints: X/Y/Z for single axis, Shift+X/Y/Z for plane (exclude axis)
+        bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
         if (input.IsKeyPressed(Keys.X))
-            _axisConstraint = Vector3.UnitX;
+            _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
         else if (input.IsKeyPressed(Keys.Y))
-            _axisConstraint = Vector3.UnitY;
+            _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
         else if (input.IsKeyPressed(Keys.Z))
-            _axisConstraint = Vector3.UnitZ;
+            _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
 
         // Confirm
         if (input.IsMouseButtonPressed(MouseButton.Left))
@@ -73,7 +74,13 @@ public class RotateTool : ITool
         if (MathF.Abs(deltaAngle) > 0f)
         {
             _accumulatedAngle += deltaAngle;
-            var axis = _axisConstraint ?? Vector3.Normalize(camera.Position - camera.Target);
+            // Single axis (1,0,0) rotates around that axis; plane/no constraint uses camera view axis
+            Vector3 axis;
+            if (_axisConstraint.HasValue && (_axisConstraint.Value == Vector3.UnitX ||
+                _axisConstraint.Value == Vector3.UnitY || _axisConstraint.Value == Vector3.UnitZ))
+                axis = _axisConstraint.Value;
+            else
+                axis = Vector3.Normalize(camera.Position - camera.Target);
             var rotation = Matrix.CreateFromAxisAngle(axis, deltaAngle);
 
             foreach (var vertex in selection.GetSelectedVertices(mesh))
