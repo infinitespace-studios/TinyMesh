@@ -6,6 +6,7 @@ using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Editor;
+using TinyMesh.Editor.Texturing;
 using TinyMesh.UI;
 
 namespace TinyMesh.Rendering
@@ -21,6 +22,9 @@ namespace TinyMesh.Rendering
         /// When false, wireframe edge drawing is skipped for performance.
         /// </summary>
         public bool EnableWireframe { get; set; } = true;
+
+        /// <summary>Palette texture used for face color sampling.</summary>
+        public Texture2D PaletteTexture { get; set; }
         private class MeshBuffers : IDisposable
         {
             public VertexBuffer SolidVB;
@@ -69,7 +73,7 @@ namespace TinyMesh.Rendering
             }
 
             // --- Solid mesh (flat-shaded triangles via fan triangulation) ---
-            var solidVertices = new List<VertexPositionNormalColor>();
+            var solidVertices = new List<VertexPositionNormalTexture>();
             var solidIndices = new List<short>();
 
             foreach (var face in mesh.Faces)
@@ -78,11 +82,11 @@ namespace TinyMesh.Rendering
                 if (verts.Count < 3) continue;
 
                 var normal = face.Normal;
-                var faceColor = mesh.GetFaceColor(face);
+                var faceUV = mesh.GetFacePaletteUV(face);
                 int baseIndex = solidVertices.Count;
 
                 foreach (var v in verts)
-                    solidVertices.Add(new VertexPositionNormalColor(v.Position, normal, faceColor));
+                    solidVertices.Add(new VertexPositionNormalTexture(v.Position, normal, faceUV));
 
                 // Fan triangulation from first vertex
                 for (int i = 1; i < verts.Count - 1; i++)
@@ -98,7 +102,7 @@ namespace TinyMesh.Rendering
 
             if (solidVertices.Count > 0 && solidIndices.Count > 0)
             {
-                buffers.SolidVB = new VertexBuffer(_graphicsDevice, VertexPositionNormalColor.Declaration,
+                buffers.SolidVB = new VertexBuffer(_graphicsDevice, VertexPositionNormalTexture.VertexDeclaration,
                     solidVertices.Count, BufferUsage.WriteOnly);
                 buffers.SolidVB.SetData(solidVertices.ToArray());
 
@@ -176,6 +180,9 @@ namespace TinyMesh.Rendering
                     _flatShadingEffect.Parameters["Projection"].SetValue(camera.Projection);
                     _flatShadingEffect.Parameters["LightDirection"].SetValue(new Vector3(0.4f, 0.7f, 0.5f));
                     _flatShadingEffect.Parameters["AmbientIntensity"].SetValue(0.25f);
+
+                    if (PaletteTexture != null)
+                        _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;

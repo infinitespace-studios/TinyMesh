@@ -14,18 +14,29 @@ float3 LightDirection = float3(0.4, 0.7, 0.5);
 float AmbientIntensity = 0.25;
 float4 TintColor = float4(1, 1, 1, 1);
 
+texture PaletteTexture;
+sampler2D PaletteSampler = sampler_state
+{
+	Texture = (PaletteTexture);
+	MinFilter = Point;
+	MagFilter = Point;
+	MipFilter = Point;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
 struct VertexShaderInput
 {
 	float4 Position : POSITION0;
 	float3 Normal : NORMAL0;
-	float4 Color : COLOR0;
+	float2 TexCoord : TEXCOORD0;
 };
 
 struct VertexShaderOutput
 {
 	float4 Position : SV_POSITION;
-	float4 Color : COLOR0;
-	float3 WorldNormal : TEXCOORD0;
+	float2 TexCoord : TEXCOORD0;
+	float3 WorldNormal : TEXCOORD1;
 };
 
 VertexShaderOutput MainVS(VertexShaderInput input)
@@ -35,15 +46,16 @@ VertexShaderOutput MainVS(VertexShaderInput input)
 	float4 viewPosition = mul(worldPosition, View);
 	output.Position = mul(viewPosition, Projection);
 	output.WorldNormal = mul(input.Normal, (float3x3)World);
-	output.Color = input.Color;
+	output.TexCoord = input.TexCoord;
 	return output;
 }
 
 float4 MainPS(VertexShaderOutput input) : COLOR
 {
+	float4 texColor = tex2D(PaletteSampler, input.TexCoord);
 	float NdotL = max(0, dot(normalize(input.WorldNormal), normalize(-LightDirection)));
 	float lightFactor = AmbientIntensity + (1 - AmbientIntensity) * NdotL;
-	return input.Color * lightFactor * TintColor;
+	return texColor * lightFactor * TintColor;
 }
 
 technique FlatShaded

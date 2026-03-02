@@ -86,6 +86,7 @@ public class EditorState : IDisposable
         Scene = new Scene();
         MeshRenderer = new MeshRenderer(gd, game.Content);
         PaletteManager = new PaletteManager(gd);
+        MeshRenderer.PaletteTexture = PaletteManager.PaletteTexture;
         PalettePanel = new PalettePanel();
         PalettePanel.OnColorApplied = ApplyPaletteColor;
         FaceColorPicker = new FaceColorPicker();

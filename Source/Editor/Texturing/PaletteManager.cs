@@ -14,6 +14,9 @@ public class PaletteManager : IDisposable
     public const int PaletteWidth = 16;
     public const int PaletteHeight = 16;
 
+    /// <summary>Default UV pointing to medium gray cell (7,0) for unpainted faces.</summary>
+    public static readonly Vector2 DefaultPaletteUV = new((7 + 0.5f) / PaletteWidth, (0 + 0.5f) / PaletteHeight);
+
     public Texture2D PaletteTexture { get; private set; }
 
     private readonly Color[] _colors = new Color[PaletteWidth * PaletteHeight];

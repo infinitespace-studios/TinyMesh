@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
+using TinyMesh.Editor.Texturing;
 
 namespace TinyMesh.Core.Mesh;
 
@@ -40,7 +41,7 @@ public class HalfEdgeMesh
 
     public Vector2 GetFacePaletteUV(Face f)
     {
-        return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : Vector2.Zero;
+        return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : PaletteManager.DefaultPaletteUV;
     }
 
     public Vertex AddVertex(Vector3 position)

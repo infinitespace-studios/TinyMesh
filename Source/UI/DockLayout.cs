@@ -46,6 +46,7 @@ public static class DockLayout
                             editorState.PaletteManager.LoadCustomPalette(path,
                                 editorState.PaletteManager.PaletteTexture.GraphicsDevice);
                             editorState.PalettePanel.InvalidateTexture();
+                            editorState.MeshRenderer.PaletteTexture = editorState.PaletteManager.PaletteTexture;
                         }
                         catch (Exception ex)
                         {
