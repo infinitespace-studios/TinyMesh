@@ -55,6 +55,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - PalettePanel UI for color selection
 - MeshRenderer updated to support per-face colors
 
+## [0.7.0] — Stage 7: Undo/Redo & Command System
+
+### Added
+- ICommand interface with Execute/Undo/Redo pattern
+- CommandStack with 100-depth undo limit
+- TransformCommand for move/rotate/scale undo
+- MeshSnapshot for topology-safe undo snapshots
+- ExtrudeCommand, SubdivideCommand, DeleteCommand, MergeCommand, FlipNormalsCommand, DuplicateCommand
+- Ctrl+Z / Ctrl+Shift+Z keybinds wired into EditorState
+- 17 unit tests for command stack and undo/redo
+
+## [0.6.0] — Stage 6: Mesh Editing Operations
+
+### Added
+- MeshOperations: extrude faces, loop cut, subdivide, delete (faces/edges/vertices)
+- Dissolve faces/edges, merge vertices (at center/first/last/by distance)
+- Flip normals, recalculate normals, duplicate faces
+- Mesh editing operations wired into Mesh menu and context menu
+- 15 unit tests for mesh operations
+
 ## [0.5.0] — Stage 5: Selection & Transform Tools
 
 ### Added
