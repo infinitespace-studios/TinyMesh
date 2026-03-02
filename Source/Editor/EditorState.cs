@@ -118,6 +118,10 @@ public class EditorState : IDisposable
         ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
+
+        // Auto-select the initial cube so painting works immediately
+        if (Scene.Objects.Count > 0)
+            Scene.SelectObject(Scene.Objects[0]);
     }
 
     public void ActivateTool(ITool tool)
