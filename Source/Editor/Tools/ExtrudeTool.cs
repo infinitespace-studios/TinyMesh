@@ -17,7 +17,7 @@ public class ExtrudeTool : ITool
     public bool IsActive { get; private set; }
     public bool IsTransforming { get; private set; }
 
-    private Dictionary<int, Vector3> _originalPositions = new();
+    private HashSet<int> _extrudedVertexIds = new();
     private Vector3 _extrudeNormal;
     private float _extrudeDistance;
     private CommandStack _commandStack;
@@ -55,7 +55,7 @@ public class ExtrudeTool : ITool
         if (input.IsMouseButtonPressed(MouseButton.Left))
         {
             IsTransforming = false;
-            _originalPositions.Clear();
+            _extrudedVertexIds.Clear();
             return;
         }
 
@@ -65,13 +65,13 @@ public class ExtrudeTool : ITool
             if (_commandPushed)
                 _commandStack.Undo();
             IsTransforming = false;
-            _originalPositions.Clear();
+            _extrudedVertexIds.Clear();
             OnMeshModified?.Invoke();
             return;
         }
 
         // Mouse Y moves extruded faces along their normal
-        float delta = -input.MouseDelta.Y * 0.01f * camera.Distance;
+        float delta = -input.MouseDelta.Y * 0.002f * camera.Distance;
         if (MathF.Abs(delta) > 0f)
         {
             _extrudeDistance += delta;
@@ -79,16 +79,8 @@ public class ExtrudeTool : ITool
 
             foreach (var v in mesh.Vertices)
             {
-                if (_originalPositions.ContainsKey(v.Id))
+                if (_extrudedVertexIds.Contains(v.Id))
                     v.Position += movement;
-            }
-
-            // Update stored positions for next delta
-            foreach (var id in _originalPositions.Keys.ToList())
-            {
-                var v = mesh.Vertices.FirstOrDefault(x => x.Id == id);
-                if (v != null)
-                    _originalPositions[id] = v.Position;
             }
 
             mesh.RecalculateNormals();
@@ -101,7 +93,7 @@ public class ExtrudeTool : ITool
         var selectedFaces = selection.GetSelectedFaces(mesh).ToList();
         if (selectedFaces.Count == 0) return;
 
-        // Compute average normal of selected faces
+        // Compute average normal of selected faces before extrude
         _extrudeNormal = Vector3.Zero;
         foreach (var face in selectedFaces)
             _extrudeNormal += face.ComputeNormal();
@@ -110,19 +102,22 @@ public class ExtrudeTool : ITool
         else
             _extrudeNormal = Vector3.Up;
 
+        // Record existing vertex IDs so we can identify new ones after extrude
+        var existingIds = new HashSet<int>(mesh.Vertices.Select(v => v.Id));
+
         // Execute extrude via command for undo support
         var cmd = new ExtrudeCommand(mesh, selectedFaces);
         _commandStack.Execute(cmd);
         _commandPushed = true;
 
-        // After extrude, the new top faces' vertices need to be tracked
-        // Capture positions of all vertices (ExtrudeFaces creates new geometry)
-        _originalPositions.Clear();
+        // Find newly created vertices (those not in the pre-extrude set)
+        _extrudedVertexIds.Clear();
         foreach (var v in mesh.Vertices)
-            _originalPositions[v.Id] = v.Position;
+        {
+            if (!existingIds.Contains(v.Id))
+                _extrudedVertexIds.Add(v.Id);
+        }
 
-        // Select the new top face vertices for movement
-        // The newly created vertices are at the end of the list
         _extrudeDistance = 0f;
         IsTransforming = true;
 
