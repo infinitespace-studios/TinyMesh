@@ -46,14 +46,15 @@ public static class SceneHierarchyPanel
             else
             {
                 // Highlight selected object
-                if (obj.IsSelected)
+                bool wasSelected = obj.IsSelected;
+                if (wasSelected)
                     ImGui.PushStyleColor(ImGuiCol.Text, Theme.AccentPrimary);
 
                 bool selected = obj.IsSelected;
                 if (ImGui.Selectable(obj.Name, ref selected))
                     scene.SelectObject(obj);
 
-                if (obj.IsSelected)
+                if (wasSelected)
                     ImGui.PopStyleColor();
             }
 
