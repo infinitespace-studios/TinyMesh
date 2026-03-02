@@ -13,6 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Edit menu Undo/Redo wired to CommandStack with enabled/disabled states
 - Loop Cut wired to Mesh menu and context menu (Ctrl+R)
 - Duplicate wired to Mesh menu and context menu (Shift+D)
+- Object mode: left-click selects scene objects via raycasting
+- Object mode: G key moves selected object (click to confirm, Esc to cancel)
+
+### Changed
+- 3D viewport renders directly to backbuffer (fills entire window)
+- ImGui panels overlay on top of 3D scene instead of containing it
+- Toolbar pinned to left edge (non-movable)
+- Window is now resizable
+- Keyboard/mouse input guarded by ImGui WantCapture checks
 
 ## [0.12.0] — Stage 12: Performance
 
