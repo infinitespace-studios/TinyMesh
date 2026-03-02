@@ -2,7 +2,7 @@
 
 ## Progress Summary
 
-**Last updated**: 2026-03-01 (Session 2) | **Current version**: v0.4.0 + Stage 5-12 work | **Tests**: 87 passing | **Build**: ✅ clean
+**Last updated**: 2026-03-02 (Session 3) | **Current version**: v0.4.0 + Stage 5-12 work | **Tests**: 119 passing | **Build**: ✅ clean
 
 ### ✅ Completed Stages (tagged)
 | Stage | Version | Summary |
@@ -12,64 +12,110 @@
 | **Stage 3**: Mesh Core | v0.3.0 | Half-edge mesh data structure, 6 primitive generators, MeshValidator, 38 mesh tests |
 | **Stage 4**: Rendering | v0.4.0 | FlatShading/EdgeOutline/Selection shaders, MeshRenderer, Scene graph, primitive creation from menus |
 
-### ✅ Completed Stages (untagged, need review + CHANGELOG + tag)
+### ✅ Completed Stages (untagged, need git tags)
 | Stage | Status | Summary |
 |-------|--------|---------|
-| **Stage 5**: Selection & Transforms | ✅ Committed (6 commits) | Ray math (Möller-Trumbore), RayCaster, SelectionManager, SelectTool/MoveTool/RotateTool/ScaleTool, SelectionRenderer, wired into EditorState. 18 new tests. |
-| **Stage 8**: Texturing | ✅ Committed | PaletteManager (256-color runtime palette), per-face color storage, UVMapper, FaceColorPicker, PalettePanel, MeshRenderer updated for face colors |
-| **Stage 9**: File I/O | ✅ Committed | .tmesh binary format, OBJ import/export, glTF/GLB via SharpGLTF, round-trip tests |
-| **Stage 10**: UI Polish | ✅ Committed | PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, StatusBar, PalettePanel, ProfilerPanel |
-| **Stage 11**: Gamepad | ✅ Committed | GamepadMapping, gamepad camera controls in ViewportPanel, KeyBindConfig with JSON save/load |
-| **Stage 12**: Performance | ✅ Committed | ProfilerPanel (FPS graph, memory), wireframe toggle, buffer invalidation |
+| **Stage 5**: Selection & Transforms | ✅ Committed + CHANGELOG | Ray math (Möller-Trumbore), RayCaster, SelectionManager, SelectTool/MoveTool/RotateTool/ScaleTool, SelectionRenderer, wired into EditorState. 18 tests. |
+| **Stage 6**: Mesh Editing | ✅ Committed + CHANGELOG | MeshOperations: extrude, loop cut, subdivide, delete, dissolve, merge, flip normals, duplicate. 15 tests. |
+| **Stage 7**: Undo/Redo | ✅ Committed + CHANGELOG | ICommand, CommandStack (100-depth), TransformCommand, MeshSnapshot, 6 mesh editing commands, Ctrl+Z/Ctrl+Shift+Z. 17 tests. |
+| **Stage 8**: Texturing | ✅ Committed + CHANGELOG | PaletteManager (256-color runtime palette), per-face color storage, UVMapper, FaceColorPicker, PalettePanel, MeshRenderer updated for face colors |
+| **Stage 9**: File I/O | ✅ Committed + CHANGELOG | .tmesh binary format, OBJ import/export, glTF/GLB via SharpGLTF, round-trip tests |
+| **Stage 10**: UI Polish | ✅ Committed + CHANGELOG | PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, StatusBar, PalettePanel, ProfilerPanel |
+| **Stage 11**: Gamepad | ✅ Committed + CHANGELOG | GamepadMapping, gamepad camera controls in ViewportPanel, KeyBindConfig with JSON save/load |
+| **Stage 12**: Performance | ✅ Committed + CHANGELOG | ProfilerPanel (FPS graph, memory), wireframe toggle, buffer invalidation |
+
+### 🔧 Debug Tooling
+| Feature | Status | Summary |
+|---------|--------|---------|
+| **Debug Server** | ✅ Committed | HTTP debug server on `localhost:9823` — screenshot capture, 35 remote commands, status endpoint. See `.copilot/skills/debug_ui/SKILL.md` |
 
 ### 🔲 Remaining Work
-| Stage | What's Needed |
-|-------|--------------|
-| **Stage 6**: Mesh Editing | Extrude, loop cut, subdivide, delete, merge, normals, duplicate — NOT STARTED |
-| **Stage 7**: Undo/Redo | ICommand pattern, command stack — NOT STARTED |
-| **All completed stages** | Need CHANGELOG.md updates, git tags, and review of agent-generated code for correctness |
-| **Integration** | Stages 8-12 were built in parallel — need integration review to ensure all panels are wired into DockLayout/EditorState/Game1 correctly |
+| Task | What's Needed |
+|------|--------------|
+| **Git tags** | Create tags v0.5.0 through v0.12.0 for completed stages |
+| **Integration review** | Stages 8-12 were built in parallel — verify all panels are wired correctly via visual inspection |
+| **Mesh editing menus** | Wire remaining context menu items (loop cut tool) to MeshOperations |
+| **File I/O menus** | Wire File menu items (Open, Save, Export) to IO classes |
 
-### ⚠️ Next Session Action Items
-1. **Review agent-generated code** for Stages 5, 8, 9, 10, 11, 12 — check for compilation issues and logic correctness
-2. **Update CHANGELOG.md** for all completed stages and add git tags (v0.5.0 through v0.12.0 as appropriate)
-3. **Wire integration** — ensure DockLayout uses the real panels (Properties, Hierarchy, Toolbar, StatusBar, Palette, Profiler)
-4. **Start Stage 6** (Mesh Editing) — this is the next critical feature stage
-5. **Start Stage 7** (Undo/Redo) — depends on Stage 6
+### ⚠️ Verification Protocol
+Use the **debug_ui skill** (`.copilot/skills/debug_ui/SKILL.md`) to verify stages visually:
 
-### Key Files Created
+```bash
+# 1. Start the app, then verify it's running
+curl http://localhost:9823/status
+
+# 2. Take a baseline screenshot
+curl http://localhost:9823/screenshot -o baseline.png
+
+# 3. Test a feature via remote command, then screenshot to verify
+curl -X POST http://localhost:9823/command -d '{"command":"add_sphere"}'
+curl http://localhost:9823/screenshot -o after_sphere.png
+
+# 4. Verify mesh operations work
+curl -X POST http://localhost:9823/command -d '{"command":"select_object","args":{"name":"Cube"}}'
+curl -X POST http://localhost:9823/command -d '{"command":"mode_edit"}'
+curl -X POST http://localhost:9823/command -d '{"command":"mode_face"}'
+curl -X POST http://localhost:9823/command -d '{"command":"select_all"}'
+curl -X POST http://localhost:9823/command -d '{"command":"subdivide"}'
+curl http://localhost:9823/screenshot -o after_subdivide.png
+
+# 5. Check state matches expectations
+curl http://localhost:9823/status | python3 -m json.tool
+```
+
+**When to use verification**:
+- After any rendering or UI change — screenshot before/after
+- After wiring new features — send commands and check status JSON
+- After mesh operation changes — subdivide/extrude/delete and screenshot the result
+- Stage review points — run the full verification sequence above
+
+### Key Files
 ```
 Source/
-├── Game1.cs                              (editor shell)
+├── Game1.cs                              (editor shell, wires DebugServer)
 ├── Core/Mesh/HalfEdgeMesh.cs             (half-edge data structure)
 ├── Core/Mesh/Vertex.cs, HalfEdge.cs, Face.cs, MeshValidator.cs
+├── Core/Mesh/MeshOperations.cs           (13 mesh editing algorithms) [S3]
 ├── Core/Primitives/PrimitiveFactory.cs    (6 primitives)
-├── Core/Math/Ray.cs, Intersection.cs      (ray math) [NEW]
-├── Editor/EditorState.cs                  (central state machine)
+├── Core/Math/Ray.cs, Intersection.cs      (ray math)
+├── Core/Commands/ICommand.cs, CommandStack.cs, TransformCommand.cs [S3]
+├── Core/Commands/MeshSnapshot.cs          (topology-safe undo snapshots) [S3]
+├── Core/Commands/ExtrudeCommand.cs, SubdivideCommand.cs, DeleteCommand.cs,
+│   MergeCommand.cs, FlipNormalsCommand.cs, DuplicateCommand.cs [S3]
+├── Editor/EditorState.cs                  (central state + undo/redo keybinds)
 ├── Editor/Scene.cs                        (scene graph)
-├── Editor/Selection/RayCaster.cs          (picking) [NEW]
-├── Editor/Selection/SelectionManager.cs   (selection tracking) [NEW]
-├── Editor/Tools/ITool.cs, SelectTool.cs, MoveTool.cs, RotateTool.cs, ScaleTool.cs [NEW]
-├── Editor/Texturing/PaletteManager.cs, UVMapper.cs, FaceColorPicker.cs [NEW]
+├── Editor/Selection/RayCaster.cs, SelectionManager.cs
+├── Editor/Tools/ITool.cs, SelectTool.cs, MoveTool.cs, RotateTool.cs, ScaleTool.cs
+├── Editor/Texturing/PaletteManager.cs, UVMapper.cs, FaceColorPicker.cs
 ├── Rendering/Camera.cs, GridRenderer.cs, MeshRenderer.cs, VertexFormats.cs
-├── Rendering/SelectionRenderer.cs         (selection highlights) [NEW]
-├── Input/InputManager.cs, GamepadMapping.cs, KeyBindConfig.cs [NEW]
-├── IO/TinyMeshFormat.cs, ObjExporter.cs, ObjImporter.cs, GltfExporter.cs, GltfImporter.cs [NEW]
+├── Rendering/SelectionRenderer.cs
+├── Input/InputManager.cs, GamepadMapping.cs, KeyBindConfig.cs
+├── IO/TinyMeshFormat.cs, ObjExporter.cs, ObjImporter.cs, GltfExporter.cs, GltfImporter.cs
+├── Debug/ScreenshotServer.cs              (DebugServer — HTTP + screenshot) [S3]
+├── Debug/RemoteCommandHandler.cs          (35 remote commands) [S3]
 ├── UI/IUIBackend.cs, ImGuiBackend.cs, Theme.cs, DockLayout.cs
 └── UI/Panels/ViewportPanel.cs, PropertiesPanel.cs, SceneHierarchyPanel.cs,
-    ToolbarPanel.cs, StatusBar.cs, PalettePanel.cs, ProfilerPanel.cs [NEW]
+    ToolbarPanel.cs, StatusBar.cs, PalettePanel.cs, ProfilerPanel.cs
 
 Content/Assets/Effects/
 ├── FlatShading.fx, EdgeOutline.fx, Selection.fx, Grid.fx, Gizmo.fx, Basic.fx
 
-Tests/ (87 tests total)
-├── Core/HalfEdgeMeshTests.cs (25), PrimitiveFactoryTests.cs (13), RayCastingTests.cs [NEW]
-├── Editor/SelectionTests.cs [NEW]
-└── IO/TinyMeshFormatTests.cs, ObjImportExportTests.cs, GltfImportExportTests.cs [NEW]
+Tests/ (119 tests total)
+├── Core/HalfEdgeMeshTests.cs (25), PrimitiveFactoryTests.cs (13), RayCastingTests.cs
+├── Core/MeshOperationsTests.cs (15) [S3]
+├── Core/CommandStackTests.cs (17) [S3]
+├── Editor/SelectionTests.cs
+└── IO/TinyMeshFormatTests.cs, ObjImportExportTests.cs, GltfImportExportTests.cs
+
+.copilot/skills/debug_ui/SKILL.md          (debug server skill documentation)
 ```
+[S3] = Added in Session 3
 
 ### To Resume
-Start with **Stage 5: Selection & Transform Tools**. Read the plan details below for full task breakdown. The next stage is the most UX-critical — it adds ray-casting picking and Blender-style G/R/S transforms.
+1. Run `dotnet test` to confirm 119 tests pass
+2. Run the app and use `curl http://localhost:9823/status` to verify debug server
+3. Check remaining work table above for next tasks
+4. Use the verification protocol to confirm any visual changes
 
 ---
 
