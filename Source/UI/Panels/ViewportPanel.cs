@@ -77,7 +77,7 @@ public class ViewportPanel : IDisposable
             }
             else
             {
-                camera.Orbit(-delta.X * OrbitSensitivity, -delta.Y * OrbitSensitivity);
+                camera.Orbit(delta.X * OrbitSensitivity, -delta.Y * OrbitSensitivity);
             }
         }
 
