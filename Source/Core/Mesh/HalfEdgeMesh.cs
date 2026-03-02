@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
-using TinyMesh.Editor.Texturing;
 
 namespace TinyMesh.Core.Mesh;
 
@@ -39,9 +38,12 @@ public class HalfEdgeMesh
         FacePaletteUVs[f.Id] = uv;
     }
 
+    // Default UV pointing to palette cell (7,0) = medium gray
+    private static readonly Vector2 DefaultPaletteUV = new(0.46875f, 0.03125f);
+
     public Vector2 GetFacePaletteUV(Face f)
     {
-        return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : PaletteManager.DefaultPaletteUV;
+        return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : DefaultPaletteUV;
     }
 
     public Vertex AddVertex(Vector3 position)

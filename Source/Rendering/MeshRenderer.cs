@@ -181,8 +181,12 @@ namespace TinyMesh.Rendering
                     _flatShadingEffect.Parameters["LightDirection"].SetValue(new Vector3(0.4f, 0.7f, 0.5f));
                     _flatShadingEffect.Parameters["AmbientIntensity"].SetValue(0.25f);
 
+                    // Bind palette texture directly on the device (more reliable on OpenGL)
                     if (PaletteTexture != null)
-                        _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
+                    {
+                        _graphicsDevice.Textures[0] = PaletteTexture;
+                        _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+                    }
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
