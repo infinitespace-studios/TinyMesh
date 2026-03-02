@@ -395,8 +395,15 @@ public class EditorState : IDisposable
         if (_loopCutTool != null)
             _loopCutTool.SetViewport(vp);
 
+        // Always run select tool for click-picking when no transform is active
+        bool anyTransform = _moveTool.IsTransforming || _rotateTool.IsTransforming
+            || _scaleTool.IsTransforming || _extrudeTool.IsTransforming;
+        if (!anyTransform && mouseFree && ActiveTool != _loopCutTool)
+            _selectTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
+
         // Update active tool (tools check mouse internally)
-        ActiveTool?.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
+        if (ActiveTool != null && ActiveTool != _selectTool)
+            ActiveTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
     }
 
     private HalfEdgeMesh GetActiveMesh()
