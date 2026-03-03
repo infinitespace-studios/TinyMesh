@@ -170,9 +170,17 @@ public class EditorState : IDisposable
             bool ctrlHeld = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
             bool shiftHeld = InputManager.IsKeyDown(Keys.LeftShift) || InputManager.IsKeyDown(Keys.RightShift);
             if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.Z))
+            {
                 CommandStack.Redo();
+                if (Scene.ActiveObject != null)
+                    MeshRenderer.MarkDirty(Scene.ActiveObject);
+            }
             else if (ctrlHeld && InputManager.IsKeyPressed(Keys.Z))
+            {
                 CommandStack.Undo();
+                if (Scene.ActiveObject != null)
+                    MeshRenderer.MarkDirty(Scene.ActiveObject);
+            }
 
             // Tab: toggle Object/Edit mode
             if (InputManager.IsKeyPressed(Keys.Tab))
@@ -509,7 +517,7 @@ public class EditorState : IDisposable
 
         var cmd = new PaintCommand(mesh, targetFaces, color, paletteUV);
         CommandStack.Execute(cmd);
-        MeshRenderer.MarkDirty(active);
+        MeshRenderer.RebuildBuffers(active);
         PalettePanel.StatusMessage = $"Painted {targetFaces.Count} face(s).";
     }
 

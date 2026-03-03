@@ -220,6 +220,16 @@ namespace TinyMesh.Rendering
             }
         }
 
+        public void RebuildBuffers(SceneObject obj)
+        {
+            if (!_bufferCache.TryGetValue(obj, out var buffers))
+            {
+                buffers = new MeshBuffers();
+                _bufferCache[obj] = buffers;
+            }
+            BuildBuffers(obj, buffers);
+        }
+
         public void MarkDirty(SceneObject obj)
         {
             if (_bufferCache.TryGetValue(obj, out var buffers))
