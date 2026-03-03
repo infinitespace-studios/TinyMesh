@@ -363,6 +363,52 @@ public class SelectionRenderer : IDisposable
         vb.Dispose();
     }
 
+    /// <summary>
+    /// Draws a bright preview line through the midpoints of the loop cut path.
+    /// </summary>
+    public void DrawLoopCutPreview(GraphicsDevice gd, Camera camera, List<Vector3> loopPoints, Matrix worldTransform)
+    {
+        if (loopPoints == null || loopPoints.Count < 2) return;
+
+        _effect.World = worldTransform;
+        _effect.View = camera.View;
+        _effect.Projection = camera.Projection;
+
+        var color = new Color(1.0f, 0.9f, 0.1f, 1.0f); // bright yellow
+        var vertices = new List<VertexPositionColor>();
+
+        for (int i = 0; i < loopPoints.Count - 1; i++)
+        {
+            vertices.Add(new VertexPositionColor(loopPoints[i], color));
+            vertices.Add(new VertexPositionColor(loopPoints[i + 1], color));
+        }
+
+        // Close the loop if it has enough points
+        if (loopPoints.Count > 2)
+        {
+            vertices.Add(new VertexPositionColor(loopPoints[^1], color));
+            vertices.Add(new VertexPositionColor(loopPoints[0], color));
+        }
+
+        if (vertices.Count < 2) return;
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = WireRasterizer;
+        gd.BlendState = BlendState.Opaque;
+
+        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
+        vb.SetData(vertices.ToArray());
+        gd.SetVertexBuffer(vb);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+        }
+
+        vb.Dispose();
+    }
+
     public void Dispose()
     {
         _effect?.Dispose();

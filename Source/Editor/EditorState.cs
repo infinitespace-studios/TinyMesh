@@ -437,6 +437,12 @@ public class EditorState : IDisposable
         if (CurrentMode == EditorMode.Edit && Scene.ActiveObject != null)
         {
             SelectionRenderer.Draw(gd, Camera, SelectionManager, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform);
+
+            // Draw loop cut preview line
+            if (_loopCutTool.IsPreview && _loopCutTool.PreviewLoop.Count >= 2)
+            {
+                SelectionRenderer.DrawLoopCutPreview(gd, Camera, _loopCutTool.PreviewLoop, Scene.ActiveObject.Transform);
+            }
         }
 
         // Draw transform gizmo at active object
