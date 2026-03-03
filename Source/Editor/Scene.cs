@@ -12,6 +12,7 @@ namespace TinyMesh.Editor
         public Matrix Transform { get; set; }
         public bool IsSelected { get; set; }
         public bool IsVisible { get; set; } = true;
+        public Armature Armature { get; set; }
 
         public Vector3 Position { get; set; } = Vector3.Zero;
         public Vector3 Rotation { get; set; } = Vector3.Zero; // Euler angles in degrees

@@ -23,7 +23,9 @@ namespace TinyMesh.Editor;
 public enum EditorMode
 {
     Object,
-    Edit
+    Edit,
+    Pose,
+    WeightPaint
 }
 
 public enum EditMode
@@ -204,19 +206,37 @@ public class EditorState : IDisposable
                     MeshRenderer.MarkDirty(Scene.ActiveObject);
             }
 
-            // Tab: toggle Object/Edit mode
+            // Tab: cycle modes (Object → Edit → Object; Pose/WeightPaint → Object)
             if (InputManager.IsKeyPressed(Keys.Tab))
             {
-                CurrentMode = CurrentMode == EditorMode.Object ? EditorMode.Edit : EditorMode.Object;
+                CurrentMode = CurrentMode switch
+                {
+                    EditorMode.Object => EditorMode.Edit,
+                    EditorMode.Edit => EditorMode.Object,
+                    EditorMode.Pose => EditorMode.Object,
+                    EditorMode.WeightPaint => EditorMode.Object,
+                    _ => EditorMode.Object
+                };
                 if (CurrentMode == EditorMode.Object)
                     SelectionManager.DeselectAll();
             }
         }
 
-        if (CurrentMode == EditorMode.Object)
-            UpdateObjectMode(gameTime, keyboardFree, mouseFree);
-        else
-            UpdateEditMode(gameTime, keyboardFree, mouseFree);
+        switch (CurrentMode)
+        {
+            case EditorMode.Object:
+                UpdateObjectMode(gameTime, keyboardFree, mouseFree);
+                break;
+            case EditorMode.Edit:
+                UpdateEditMode(gameTime, keyboardFree, mouseFree);
+                break;
+            case EditorMode.Pose:
+                UpdatePoseMode(gameTime, keyboardFree, mouseFree);
+                break;
+            case EditorMode.WeightPaint:
+                UpdateWeightPaintMode(gameTime, keyboardFree, mouseFree);
+                break;
+        }
     }
 
     private void UpdateObjectMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
@@ -388,6 +408,16 @@ public class EditorState : IDisposable
         {
             Scene.DeselectAll();
         }
+    }
+
+    private void UpdatePoseMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        // TODO: Bone selection and posing
+    }
+
+    private void UpdateWeightPaintMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        // TODO: Weight brush painting
     }
 
     private void UpdateEditMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
