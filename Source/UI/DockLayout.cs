@@ -53,6 +53,7 @@ public static class DockLayout
         ToolbarPanel.Render(editorState);
         PropertiesPanel.Render(editorState);
         SceneHierarchyPanel.Render(editorState.Scene);
+        ArmaturePanel.Render(editorState);
 
         if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
         {
@@ -80,6 +81,7 @@ public static class DockLayout
         else
             RenderPalette();
 
+        WeightPaintPanel.Render(editorState, editorState.WeightBrushTool);
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
         _fileDialog.Render();

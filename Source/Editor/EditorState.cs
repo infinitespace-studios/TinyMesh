@@ -74,6 +74,7 @@ public class EditorState : IDisposable
     public SelectionManager SelectionManager { get; private set; }
     public SelectionRenderer SelectionRenderer { get; private set; }
     public GizmoRenderer GizmoRenderer { get; private set; }
+    public BoneRenderer BoneRenderer { get; private set; }
     public CommandStack CommandStack { get; private set; }
 
     // Tool system
@@ -85,6 +86,16 @@ public class EditorState : IDisposable
     private ScaleTool _scaleTool;
     private ExtrudeTool _extrudeTool;
     private LoopCutTool _loopCutTool;
+    private WeightBrushTool _weightBrushTool;
+
+    public WeightBrushTool WeightBrushTool => _weightBrushTool;
+    private BoneSelectTool _boneSelectTool;
+
+    public int SelectedBoneId
+    {
+        get => _boneSelectTool?.SelectedBoneId ?? -1;
+        set { if (_boneSelectTool != null) _boneSelectTool.SelectedBoneId = value; }
+    }
 
     // Object mode transform state
     private enum ObjectTransformMode { None, Move, Rotate, Scale }
@@ -118,6 +129,7 @@ public class EditorState : IDisposable
         SelectionManager = new SelectionManager();
         SelectionRenderer = new SelectionRenderer(gd);
         GizmoRenderer = new GizmoRenderer(gd, game.Content);
+        BoneRenderer = new BoneRenderer(gd);
         CommandStack = new CommandStack();
 
         // Initialize tools
@@ -127,6 +139,8 @@ public class EditorState : IDisposable
         _scaleTool = new ScaleTool();
         _extrudeTool = new ExtrudeTool(CommandStack);
         _loopCutTool = new LoopCutTool(CommandStack);
+        _boneSelectTool = new BoneSelectTool();
+        _weightBrushTool = new WeightBrushTool();
 
         // Wire mesh-modified callbacks
         Action markDirty = () =>
@@ -412,7 +426,14 @@ public class EditorState : IDisposable
 
     private void UpdatePoseMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
     {
-        // TODO: Bone selection and posing
+        var active = Scene.ActiveObject;
+        if (active?.Armature == null) return;
+
+        var vp = ViewportPanel.GetViewport();
+        _boneSelectTool.SetViewport(vp);
+
+        if (mouseFree)
+            _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.Transform);
     }
 
     private void UpdateWeightPaintMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
@@ -506,6 +527,12 @@ public class EditorState : IDisposable
             GizmoRenderer.Draw(Camera, Scene.ActiveObject.Position, activeAxis);
         }
 
+        // Draw armature bones
+        if (Scene.ActiveObject?.Armature != null)
+        {
+            BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId);
+        }
+
         ViewportPanel.End(gd);
     }
 
@@ -570,6 +597,7 @@ public class EditorState : IDisposable
     public void Dispose()
     {
         GizmoRenderer?.Dispose();
+        BoneRenderer?.Dispose();
         SelectionRenderer?.Dispose();
         MeshRenderer?.Dispose();
         PaletteManager?.Dispose();
