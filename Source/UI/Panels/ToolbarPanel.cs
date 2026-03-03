@@ -24,11 +24,11 @@ public static class ToolbarPanel
 
         // Selection mode buttons
         ToolButton("V", "Vertex (1)", editorState.CurrentEditMode == EditMode.Vertex && editorState.CurrentMode == EditorMode.Edit,
-            () => { editorState.CurrentMode = EditorMode.Edit; editorState.CurrentEditMode = EditMode.Vertex; });
+            () => editorState.SetEditMode(EditMode.Vertex));
         ToolButton("E", "Edge (2)", editorState.CurrentEditMode == EditMode.Edge && editorState.CurrentMode == EditorMode.Edit,
-            () => { editorState.CurrentMode = EditorMode.Edit; editorState.CurrentEditMode = EditMode.Edge; });
+            () => editorState.SetEditMode(EditMode.Edge));
         ToolButton("F", "Face (3)", editorState.CurrentEditMode == EditMode.Face && editorState.CurrentMode == EditorMode.Edit,
-            () => { editorState.CurrentMode = EditorMode.Edit; editorState.CurrentEditMode = EditMode.Face; });
+            () => editorState.SetEditMode(EditMode.Face));
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.TextMuted, "TOOL");

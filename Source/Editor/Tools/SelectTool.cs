@@ -14,6 +14,7 @@ public class SelectTool : ITool
 {
     public string Name => "Select";
     public bool IsActive { get; private set; }
+    public Matrix WorldTransform { get; set; } = Matrix.Identity;
 
     private Viewport _viewport;
 
@@ -42,7 +43,7 @@ public class SelectTool : ITool
         if (input.IsMouseButtonPressed(MouseButton.Left))
         {
             var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
-            var hit = RayCaster.CastAgainstMesh(ray, mesh, Matrix.Identity, selection.CurrentMode);
+            var hit = RayCaster.CastAgainstMesh(ray, mesh, WorldTransform, selection.CurrentMode);
 
             if (hit.HasValue)
             {

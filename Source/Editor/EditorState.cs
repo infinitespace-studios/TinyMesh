@@ -38,6 +38,28 @@ public class EditorState : IDisposable
     public EditorMode CurrentMode { get; set; } = EditorMode.Object;
     public EditMode CurrentEditMode { get; set; } = EditMode.Vertex;
 
+    /// <summary>
+    /// Sets the edit mode, converting the current selection to match.
+    /// Used by both keyboard shortcuts and toolbar buttons.
+    /// </summary>
+    public void SetEditMode(EditMode mode)
+    {
+        var selectionMode = mode switch
+        {
+            EditMode.Vertex => SelectionMode.Vertex,
+            EditMode.Edge => SelectionMode.Edge,
+            EditMode.Face => SelectionMode.Face,
+            _ => SelectionMode.Vertex
+        };
+
+        var activeMesh = GetActiveMesh();
+        if (activeMesh != null)
+            SelectionManager.ConvertSelection(selectionMode, activeMesh);
+
+        CurrentEditMode = mode;
+        CurrentMode = EditorMode.Edit;
+    }
+
     public Camera Camera { get; private set; }
     public InputManager InputManager { get; private set; }
     public GridRenderer GridRenderer { get; private set; }
@@ -376,20 +398,11 @@ public class EditorState : IDisposable
         {
             // Selection mode switching
             if (InputManager.IsKeyPressed(Keys.D1))
-            {
-                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Vertex, activeMesh);
-                CurrentEditMode = EditMode.Vertex;
-            }
+                SetEditMode(EditMode.Vertex);
             else if (InputManager.IsKeyPressed(Keys.D2))
-            {
-                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Edge, activeMesh);
-                CurrentEditMode = EditMode.Edge;
-            }
+                SetEditMode(EditMode.Edge);
             else if (InputManager.IsKeyPressed(Keys.D3))
-            {
-                if (activeMesh != null) SelectionManager.ConvertSelection(SelectionMode.Face, activeMesh);
-                CurrentEditMode = EditMode.Face;
-            }
+                SetEditMode(EditMode.Face);
 
             // Tool hotkeys (only when no tool is mid-transform)
             bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming
@@ -413,7 +426,10 @@ public class EditorState : IDisposable
         // Update viewport for select tool and loop cut tool
         var vp = ViewportPanel.GetViewport();
         if (_selectTool != null)
+        {
             _selectTool.SetViewport(vp);
+            _selectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+        }
         if (_loopCutTool != null)
             _loopCutTool.SetViewport(vp);
 
