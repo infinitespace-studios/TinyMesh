@@ -23,10 +23,31 @@ public static class DockLayout
     private static int _frameCount;
     private static readonly FileDialog _fileDialog = new();
     private static string _currentFilePath;
+    private static uint _dockspaceId;
+
+    /// <summary>
+    /// Returns true if the mouse is over a real UI panel (not the passthrough viewport area).
+    /// With DockingEnable + PassthruCentralNode, WantCaptureMouse should be false
+    /// over the viewport. Falls back to checking if any named panel is hovered.
+    /// </summary>
+    public static bool IsMouseOverUI()
+    {
+        var io = ImGui.GetIO();
+
+        // Primary check: ImGui's own capture flag (respects PassthruCentralNode with DockingEnable)
+        if (!io.WantCaptureMouse)
+            return false;
+
+        // Fallback: if WantCaptureMouse is true, verify a real window (not the dockspace) is hovered
+        return ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
+    }
 
     public static void Render(EditorState editorState, ImGuiRenderer imGuiRenderer = null)
     {
         UpdateFps();
+
+        // Create fullscreen dockspace for panel docking
+        _dockspaceId = ImGui.DockSpaceOverViewport(0, ImGuiDockNodeFlags.PassthruCentralNode);
 
         RenderMainMenuBar(editorState);
         ToolbarPanel.Render(editorState);
@@ -106,15 +127,36 @@ public static class DockLayout
                             }
                             else if (ext == ".obj")
                             {
-                                var mesh = ObjImporter.Import(path);
-                                var name = System.IO.Path.GetFileNameWithoutExtension(path);
-                                editorState.Scene.AddObject(name, mesh);
+                                var result = ObjImporter.ImportWithMaterial(path);
+                                foreach (var obj in result.Objects)
+                                    editorState.Scene.AddObject(obj.Name, obj.Mesh);
+                                if (result.TexturePath != null && editorState.PaletteManager != null)
+                                {
+                                    editorState.PaletteManager.LoadCustomPalette(result.TexturePath,
+                                        editorState.PaletteManager.PaletteTexture.GraphicsDevice);
+                                    editorState.MeshRenderer.PaletteTexture = editorState.PaletteManager.PaletteTexture;
+                                }
                             }
                             else if (ext is ".gltf" or ".glb")
                             {
-                                var mesh = GltfImporter.Import(path);
-                                var name = System.IO.Path.GetFileNameWithoutExtension(path);
-                                editorState.Scene.AddObject(name, mesh);
+                                var result = GltfImporter.ImportWithMaterial(path);
+                                foreach (var obj in result.Objects)
+                                {
+                                    var sceneObj = editorState.Scene.AddObject(obj.Name, obj.Mesh);
+                                    sceneObj.Transform = obj.Transform;
+                                }
+                                if (result.TextureData != null && editorState.PaletteManager != null)
+                                {
+                                    var tempPng = System.IO.Path.GetTempFileName() + ".png";
+                                    try
+                                    {
+                                        System.IO.File.WriteAllBytes(tempPng, result.TextureData);
+                                        editorState.PaletteManager.LoadCustomPalette(tempPng,
+                                            editorState.PaletteManager.PaletteTexture.GraphicsDevice);
+                                        editorState.MeshRenderer.PaletteTexture = editorState.PaletteManager.PaletteTexture;
+                                    }
+                                    finally { try { System.IO.File.Delete(tempPng); } catch { } }
+                                }
                             }
                         }
                         catch (Exception ex)
@@ -162,7 +204,7 @@ public static class DockLayout
                 _fileDialog.OpenDialog(FileDialog.DialogMode.Export, "Export OBJ",
                     "*.obj", ".obj", path =>
                     {
-                        try { ObjExporter.ExportScene(path, editorState.Scene); }
+                        try { ObjExporter.ExportScene(path, editorState.Scene, editorState.PaletteManager?.PaletteTexture); }
                         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Export failed: {ex.Message}"); }
                     });
             }
@@ -173,9 +215,7 @@ public static class DockLayout
                     {
                         try
                         {
-                            var mesh = editorState.Scene.ActiveObject?.Mesh ?? editorState.Scene.Objects.FirstOrDefault()?.Mesh;
-                            if (mesh != null)
-                                GltfExporter.Export(path, mesh);
+                            GltfExporter.ExportScene(path, editorState.Scene, editorState.PaletteManager?.PaletteTexture);
                         }
                         catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Export failed: {ex.Message}"); }
                     });
@@ -225,43 +265,64 @@ public static class DockLayout
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
+                {
                     editorState.CommandStack.Execute(new ExtrudeCommand(activeMesh, selectedFaces));
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Subdivide", "", false, inEditMode && activeMesh != null))
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
+                {
                     MeshOperations.Subdivide(activeMesh, selectedFaces);
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Delete", "X", false, inEditMode && activeMesh != null))
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
+                {
                     MeshOperations.DeleteFaces(activeMesh, selectedFaces);
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Merge", "M", false, inEditMode && activeMesh != null))
             {
                 var selectedVerts = editorState.SelectionManager.GetSelectedVertices(activeMesh).ToList();
                 if (selectedVerts.Count > 1)
+                {
                     MeshOperations.MergeVertices(activeMesh, selectedVerts, MergeMode.AtCenter);
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Flip Normals", "", false, inEditMode && activeMesh != null))
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
+                {
                     MeshOperations.FlipNormals(activeMesh, selectedFaces);
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Loop Cut", "Ctrl+R", false, inEditMode && activeMesh != null))
             {
                 var selectedEdges = editorState.SelectionManager.GetSelectedEdges(activeMesh).ToList();
                 if (selectedEdges.Count > 0)
+                {
                     editorState.CommandStack.Execute(new LoopCutCommand(activeMesh, selectedEdges[0]));
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             if (ImGui.MenuItem("Duplicate", "Shift+D", false, inEditMode && activeMesh != null))
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
                 if (selectedFaces.Count > 0)
+                {
                     MeshOperations.DuplicateFaces(activeMesh, selectedFaces);
+                    InvalidateAfterMeshOp(editorState);
+                }
             }
             ImGui.EndMenu();
         }
@@ -337,37 +398,65 @@ public static class DockLayout
                     if (ImGui.MenuItem("Extrude"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) editorState.CommandStack.Execute(new ExtrudeCommand(ctxMesh, faces));
+                        if (faces.Count > 0)
+                        {
+                            editorState.CommandStack.Execute(new ExtrudeCommand(ctxMesh, faces));
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Subdivide"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) MeshOperations.Subdivide(ctxMesh, faces);
+                        if (faces.Count > 0)
+                        {
+                            MeshOperations.Subdivide(ctxMesh, faces);
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Delete"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) MeshOperations.DeleteFaces(ctxMesh, faces);
+                        if (faces.Count > 0)
+                        {
+                            MeshOperations.DeleteFaces(ctxMesh, faces);
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Merge"))
                     {
                         var verts = editorState.SelectionManager.GetSelectedVertices(ctxMesh).ToList();
-                        if (verts.Count > 1) MeshOperations.MergeVertices(ctxMesh, verts, MergeMode.AtCenter);
+                        if (verts.Count > 1)
+                        {
+                            MeshOperations.MergeVertices(ctxMesh, verts, MergeMode.AtCenter);
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Flip Normals"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) MeshOperations.FlipNormals(ctxMesh, faces);
+                        if (faces.Count > 0)
+                        {
+                            MeshOperations.FlipNormals(ctxMesh, faces);
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Loop Cut"))
                     {
                         var edges = editorState.SelectionManager.GetSelectedEdges(ctxMesh).ToList();
-                        if (edges.Count > 0) editorState.CommandStack.Execute(new LoopCutCommand(ctxMesh, edges[0]));
+                        if (edges.Count > 0)
+                        {
+                            editorState.CommandStack.Execute(new LoopCutCommand(ctxMesh, edges[0]));
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                     if (ImGui.MenuItem("Duplicate"))
                     {
                         var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
-                        if (faces.Count > 0) MeshOperations.DuplicateFaces(ctxMesh, faces);
+                        if (faces.Count > 0)
+                        {
+                            MeshOperations.DuplicateFaces(ctxMesh, faces);
+                            InvalidateAfterMeshOp(editorState);
+                        }
                     }
                 }
                 else
@@ -378,5 +467,19 @@ public static class DockLayout
 
             ImGui.EndPopup();
         }
+    }
+
+    /// <summary>
+    /// Recalculates normals, marks GPU buffers dirty, and clears stale selection
+    /// after any topology-changing mesh operation.
+    /// </summary>
+    private static void InvalidateAfterMeshOp(EditorState editorState)
+    {
+        var activeObj = editorState.Scene.ActiveObject;
+        if (activeObj?.Mesh == null) return;
+
+        activeObj.Mesh.RecalculateNormals();
+        editorState.MeshRenderer.MarkDirty(activeObj);
+        editorState.SelectionManager.DeselectAll();
     }
 }

@@ -37,5 +37,10 @@
   <ItemGroup>
     <!-- <MonoGameContentReference Include="..\Content\Assets\Content.mgcb" /> -->
   </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Content\Assets\Fonts\DejaVuSans.ttf" Link="Content\Fonts\DejaVuSans.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
   <Import Project="..\Content\BuildContent.targets" />
 </Project>

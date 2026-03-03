@@ -47,6 +47,7 @@ public class Builder : ContentBuilder
         // By default, all content will be imported from the Assets folder using the default importer for their file type.
         // Please add any custom content collection rules here.
         contentCollection.Exclude<WildcardRule>("*.mgcb"); // example of excluding a file type
+        contentCollection.Exclude<WildcardRule>("**/*.ttf"); // fonts loaded directly by ImGui
 
         return contentCollection;
     }

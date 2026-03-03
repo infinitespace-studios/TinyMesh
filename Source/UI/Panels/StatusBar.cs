@@ -12,7 +12,7 @@ public static class StatusBar
     public static void Render(EditorState editorState, float fps)
     {
         var viewport = ImGui.GetMainViewport();
-        float barHeight = 20;
+        float barHeight = 26;
         ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + viewport.WorkSize.Y - barHeight));
         ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, barHeight));
 
@@ -40,7 +40,7 @@ public static class StatusBar
         // Active tool
         ImGui.TextColored(Theme.TextMuted, "|  Tool:");
         ImGui.SameLine();
-        ImGui.TextColored(Theme.TextSecondary, ToolbarPanel.ActiveTool);
+        ImGui.TextColored(Theme.TextSecondary, editorState.ActiveTool?.Name ?? "Select");
         ImGui.SameLine();
 
         // Mesh stats for active object

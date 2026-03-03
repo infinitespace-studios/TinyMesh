@@ -13,7 +13,7 @@ public static class PropertiesPanel
 
     public static void Render(EditorState editorState)
     {
-        ImGui.SetNextWindowSizeConstraints(new Vector2(260, 100), new Vector2(400, float.MaxValue));
+        ImGui.SetNextWindowSizeConstraints(new Vector2(280, 100), new Vector2(400, float.MaxValue));
         ImGui.Begin("Properties");
 
         var obj = editorState.Scene.ActiveObject;

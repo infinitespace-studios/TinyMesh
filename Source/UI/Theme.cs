@@ -66,8 +66,8 @@ public static class Theme
 
         // Spacing & padding
         style.WindowPadding    = new Vector2(10, 10);
-        style.FramePadding     = new Vector2(6, 4);
-        style.ItemSpacing      = new Vector2(8, 6);
+        style.FramePadding     = new Vector2(8, 5);
+        style.ItemSpacing      = new Vector2(8, 7);
         style.ItemInnerSpacing = new Vector2(6, 4);
 
         // Borders
@@ -78,8 +78,8 @@ public static class Theme
         style.TabBorderSize    = 0.0f;
 
         // Misc sizes
-        style.ScrollbarSize = 10.0f;
-        style.GrabMinSize   = 8.0f;
+        style.ScrollbarSize = 12.0f;
+        style.GrabMinSize   = 10.0f;
 
         // Colors
         var colors = style.Colors;

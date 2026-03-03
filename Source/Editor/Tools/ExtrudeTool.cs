@@ -22,6 +22,7 @@ public class ExtrudeTool : ITool
     private float _extrudeDistance;
     private CommandStack _commandStack;
     private bool _commandPushed;
+    private Vector3? _axisConstraint;
 
     public Action OnMeshModified { get; set; }
 
@@ -35,6 +36,7 @@ public class ExtrudeTool : ITool
     {
         IsActive = false;
         IsTransforming = false;
+        _axisConstraint = null;
     }
 
     public void Update(InputManager input, Camera camera, SelectionManager selection, HalfEdgeMesh mesh, GameTime gameTime)
@@ -56,6 +58,7 @@ public class ExtrudeTool : ITool
         {
             IsTransforming = false;
             _extrudedVertexIds.Clear();
+            _axisConstraint = null;
             return;
         }
 
@@ -66,9 +69,19 @@ public class ExtrudeTool : ITool
                 _commandStack.Undo();
             IsTransforming = false;
             _extrudedVertexIds.Clear();
+            _axisConstraint = null;
             OnMeshModified?.Invoke();
             return;
         }
+
+        // Axis constraints: X/Y/Z for single axis, Shift+X/Y/Z for plane (exclude axis)
+        bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
+        if (input.IsKeyPressed(Keys.X))
+            _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
+        else if (input.IsKeyPressed(Keys.Y))
+            _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
+        else if (input.IsKeyPressed(Keys.Z))
+            _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
 
         // Move extruded vertices in camera-relative direction of mouse movement
         var mouseDelta = input.MouseDelta;
@@ -79,6 +92,12 @@ public class ExtrudeTool : ITool
             Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
             Vector3 up = Vector3.Cross(right, forward);
             Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+
+            if (_axisConstraint.HasValue)
+            {
+                var c = _axisConstraint.Value;
+                movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
+            }
             foreach (var v in mesh.Vertices)
             {
                 if (_extrudedVertexIds.Contains(v.Id))
@@ -121,6 +140,7 @@ public class ExtrudeTool : ITool
         }
 
         _extrudeDistance = 0f;
+        _axisConstraint = null;
         IsTransforming = true;
 
         mesh.RecalculateNormals();

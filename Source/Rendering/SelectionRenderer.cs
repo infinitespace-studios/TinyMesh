@@ -17,7 +17,9 @@ public class SelectionRenderer : IDisposable
     private static readonly RasterizerState NoCullRasterizer = new()
     {
         CullMode = CullMode.None,
-        FillMode = FillMode.Solid
+        FillMode = FillMode.Solid,
+        DepthBias = -0.0001f,
+        SlopeScaleDepthBias = -0.5f
     };
 
     private static readonly RasterizerState WireRasterizer = new()

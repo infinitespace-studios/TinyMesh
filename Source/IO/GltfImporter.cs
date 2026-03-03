@@ -7,75 +7,187 @@ using TinyMesh.Core.Mesh;
 
 namespace TinyMesh.IO;
 
+/// <summary>A single named object from a glTF import.</summary>
+public class GltfImportObject
+{
+    public string Name { get; set; }
+    public HalfEdgeMesh Mesh { get; set; }
+    public Matrix Transform { get; set; } = Matrix.Identity;
+}
+
+/// <summary>Result of a glTF/GLB import containing one or more objects and optional texture data.</summary>
+public class GltfImportResult
+{
+    public List<GltfImportObject> Objects { get; set; } = new();
+    /// <summary>Raw PNG/JPEG bytes of the base color texture, or null if none.</summary>
+    public byte[] TextureData { get; set; }
+
+    /// <summary>Convenience: returns the first object's mesh, or null.</summary>
+    public HalfEdgeMesh Mesh => Objects.Count > 0 ? Objects[0].Mesh : null;
+}
+
 public static class GltfImporter
 {
     public static HalfEdgeMesh Import(string path)
     {
-        var model = ModelRoot.Load(path);
-        var mesh = new HalfEdgeMesh();
+        var result = ImportWithMaterial(path);
+        if (result.Objects.Count == 1)
+            return result.Objects[0].Mesh;
 
-        // Track unique positions to merge duplicate vertices
-        var positionToVertex = new Dictionary<(float, float, float), Vertex>();
-        var indexToVertex = new Dictionary<int, Vertex>();
-
-        foreach (var gltfMesh in model.LogicalMeshes)
+        // Merge all objects into a single mesh for backward compat
+        var merged = new HalfEdgeMesh();
+        foreach (var obj in result.Objects)
         {
-            foreach (var primitive in gltfMesh.Primitives)
+            var vertexMap = new Dictionary<int, Vertex>();
+            foreach (var v in obj.Mesh.Vertices)
             {
-                var positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
-                if (positions == null) continue;
+                // Apply transform to bake positions into merged mesh
+                var worldPos = Vector3.Transform(v.Position, obj.Transform);
+                vertexMap[v.Id] = merged.AddVertex(worldPos);
+            }
+            foreach (var face in obj.Mesh.Faces)
+            {
+                var verts = new List<Vertex>();
+                foreach (var v in face.GetVertices())
+                    verts.Add(vertexMap[v.Id]);
+                if (verts[0] == verts[1] || verts[1] == verts[2] || verts[0] == verts[2])
+                    continue;
+                var newFace = merged.AddFace(verts.ToArray());
+                var uv = obj.Mesh.GetFacePaletteUV(face);
+                merged.SetFacePaletteUV(newFace, uv);
+            }
+        }
+        merged.RecalculateNormals();
+        return merged;
+    }
 
-                var indices = primitive.GetIndexAccessor()?.AsIndicesArray();
+    public static GltfImportResult ImportWithMaterial(string path)
+    {
+        var model = ModelRoot.Load(path);
+        var result = new GltfImportResult();
 
-                // Map each glTF vertex index to our mesh vertex
-                indexToVertex.Clear();
-                for (int i = 0; i < positions.Count; i++)
+        // Process each node that references a mesh
+        foreach (var scene in model.LogicalScenes)
+        {
+            foreach (var node in FlattenNodes(scene.VisualChildren))
+            {
+                if (node.Mesh == null) continue;
+
+                var mesh = new HalfEdgeMesh();
+                var positionToVertex = new Dictionary<(float, float, float), Vertex>();
+                var indexToVertex = new Dictionary<int, Vertex>();
+                var faceUVs = new List<System.Numerics.Vector2?>();
+
+                foreach (var primitive in node.Mesh.Primitives)
                 {
-                    var p = positions[i];
-                    var key = (p.X, p.Y, p.Z);
-                    if (!positionToVertex.TryGetValue(key, out var vertex))
+                    var positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
+                    if (positions == null) continue;
+
+                    var texCoords = primitive.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
+                    var indices = primitive.GetIndexAccessor()?.AsIndicesArray();
+
+                    indexToVertex.Clear();
+                    for (int i = 0; i < positions.Count; i++)
                     {
-                        vertex = mesh.AddVertex(new Vector3(p.X, p.Y, p.Z));
-                        positionToVertex[key] = vertex;
+                        var p = positions[i];
+                        var key = (p.X, p.Y, p.Z);
+                        if (!positionToVertex.TryGetValue(key, out var vertex))
+                        {
+                            vertex = mesh.AddVertex(new Vector3(p.X, p.Y, p.Z));
+                            positionToVertex[key] = vertex;
+                        }
+                        indexToVertex[i] = vertex;
                     }
-                    indexToVertex[i] = vertex;
+
+                    if (indices != null)
+                    {
+                        for (int i = 0; i + 2 < indices.Count; i += 3)
+                        {
+                            var v0 = indexToVertex[(int)indices[i]];
+                            var v1 = indexToVertex[(int)indices[i + 1]];
+                            var v2 = indexToVertex[(int)indices[i + 2]];
+
+                            if (v0 == v1 || v1 == v2 || v0 == v2)
+                                continue;
+
+                            mesh.AddFace(v0, v1, v2);
+
+                            if (texCoords != null && (int)indices[i] < texCoords.Count)
+                                faceUVs.Add(texCoords[(int)indices[i]]);
+                            else
+                                faceUVs.Add(null);
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i + 2 < positions.Count; i += 3)
+                        {
+                            var v0 = indexToVertex[i];
+                            var v1 = indexToVertex[i + 1];
+                            var v2 = indexToVertex[i + 2];
+
+                            if (v0 == v1 || v1 == v2 || v0 == v2)
+                                continue;
+
+                            mesh.AddFace(v0, v1, v2);
+
+                            if (texCoords != null && i < texCoords.Count)
+                                faceUVs.Add(texCoords[i]);
+                            else
+                                faceUVs.Add(null);
+                        }
+                    }
                 }
 
-                if (indices != null)
+                // Assign palette UVs
+                for (int i = 0; i < mesh.Faces.Count && i < faceUVs.Count; i++)
                 {
-                    // Triangles
-                    for (int i = 0; i + 2 < indices.Count; i += 3)
-                    {
-                        var v0 = indexToVertex[(int)indices[i]];
-                        var v1 = indexToVertex[(int)indices[i + 1]];
-                        var v2 = indexToVertex[(int)indices[i + 2]];
-
-                        // Skip degenerate triangles
-                        if (v0 == v1 || v1 == v2 || v0 == v2)
-                            continue;
-
-                        mesh.AddFace(v0, v1, v2);
-                    }
+                    if (faceUVs[i] is { } uv)
+                        mesh.SetFacePaletteUV(mesh.Faces[i], new Vector2(uv.X, uv.Y));
                 }
-                else
+
+                mesh.RecalculateNormals();
+
+                // Convert node world transform to XNA Matrix
+                var m = node.WorldMatrix;
+                var xnaTransform = new Matrix(
+                    m.M11, m.M12, m.M13, m.M14,
+                    m.M21, m.M22, m.M23, m.M24,
+                    m.M31, m.M32, m.M33, m.M34,
+                    m.M41, m.M42, m.M43, m.M44);
+
+                result.Objects.Add(new GltfImportObject
                 {
-                    // Non-indexed: every 3 vertices form a triangle
-                    for (int i = 0; i + 2 < positions.Count; i += 3)
-                    {
-                        var v0 = indexToVertex[i];
-                        var v1 = indexToVertex[i + 1];
-                        var v2 = indexToVertex[i + 2];
-
-                        if (v0 == v1 || v1 == v2 || v0 == v2)
-                            continue;
-
-                        mesh.AddFace(v0, v1, v2);
-                    }
-                }
+                    Name = node.Name ?? node.Mesh.Name ?? "object",
+                    Mesh = mesh,
+                    Transform = xnaTransform
+                });
             }
         }
 
-        mesh.RecalculateNormals();
-        return mesh;
+        // Extract base color texture from first material
+        foreach (var mat in model.LogicalMaterials)
+        {
+            var channel = mat.FindChannel("BaseColor");
+            if (channel == null) continue;
+            var tex = channel.Value.Texture;
+            if (tex?.PrimaryImage?.Content.Content.IsEmpty == false)
+            {
+                result.TextureData = tex.PrimaryImage.Content.Content.ToArray();
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    private static IEnumerable<Node> FlattenNodes(IEnumerable<Node> nodes)
+    {
+        foreach (var node in nodes)
+        {
+            yield return node;
+            foreach (var child in FlattenNodes(node.VisualChildren))
+                yield return child;
+        }
     }
 }

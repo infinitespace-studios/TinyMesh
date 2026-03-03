@@ -9,19 +9,15 @@ namespace TinyMesh.UI.Panels;
 /// </summary>
 public static class ToolbarPanel
 {
-    private static string _activeTool = "Select";
-    private static readonly Vector2 ButtonSize = new(32, 32);
-    private const float ToolbarWidth = 48;
-
-    public static string ActiveTool => _activeTool;
+    private static readonly Vector2 ButtonSize = new(36, 36);
+    private const float ToolbarWidth = 52;
 
     public static void Render(EditorState editorState)
     {
-        // Pin toolbar to left edge, below menu bar
-        ImGui.SetNextWindowPos(new Vector2(0, 22), ImGuiCond.Always);
+        var activeName = editorState.ActiveTool?.Name ?? "Select";
+
         ImGui.SetNextWindowSizeConstraints(new Vector2(ToolbarWidth, 200), new Vector2(ToolbarWidth, float.MaxValue));
-        ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize
-            | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoCollapse);
+        ImGui.Begin("Toolbar", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse);
 
         ImGui.TextColored(Theme.TextMuted, "MODE");
         ImGui.Separator();
@@ -38,19 +34,19 @@ public static class ToolbarPanel
         ImGui.TextColored(Theme.TextMuted, "TOOL");
         ImGui.Separator();
 
-        // Transform tools
-        ToolButton("S", "Select", _activeTool == "Select", () => _activeTool = "Select");
-        ToolButton("M", "Move (G)", _activeTool == "Move", () => _activeTool = "Move");
-        ToolButton("R", "Rotate (R)", _activeTool == "Rotate", () => _activeTool = "Rotate");
-        ToolButton("Sc", "Scale (S)", _activeTool == "Scale", () => _activeTool = "Scale");
+        // Transform tools — clicking activates via EditorState
+        ToolButton("S", "Select", activeName == "Select", () => editorState.ActivateToolByName("Select"));
+        ToolButton("M", "Move (G)", activeName == "Move", () => editorState.ActivateToolByName("Move"));
+        ToolButton("R", "Rotate (R)", activeName == "Rotate", () => editorState.ActivateToolByName("Rotate"));
+        ToolButton("Sc", "Scale (S)", activeName == "Scale", () => editorState.ActivateToolByName("Scale"));
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.TextMuted, "EDIT");
         ImGui.Separator();
 
         // Mesh operations
-        ToolButton("Ex", "Extrude (E)", _activeTool == "Extrude", () => _activeTool = "Extrude");
-        ToolButton("LC", "Loop Cut", _activeTool == "Loop Cut", () => _activeTool = "Loop Cut");
+        ToolButton("Ex", "Extrude (E)", activeName == "Extrude", () => editorState.ActivateToolByName("Extrude"));
+        ToolButton("LC", "Loop Cut", activeName == "Loop Cut", () => editorState.ActivateToolByName("Loop Cut"));
 
         ImGui.Spacing();
         ImGui.TextColored(Theme.TextMuted, "ADD");

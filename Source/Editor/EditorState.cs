@@ -13,6 +13,7 @@ using TinyMesh.Editor.Texturing;
 using TinyMesh.Editor.Tools;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
+using TinyMesh.UI;
 using TinyMesh.UI.Panels;
 
 using Ray = TinyMesh.Core.Math.Ray;
@@ -132,6 +133,13 @@ public class EditorState : IDisposable
         ActiveTool?.OnActivate();
     }
 
+    public void ActivateToolByName(string name)
+    {
+        var tool = Tools.Find(t => t.Name == name);
+        if (tool != null)
+            ActivateTool(tool);
+    }
+
     public void Update(GameTime gameTime)
     {
         InputManager.Update();
@@ -154,9 +162,7 @@ public class EditorState : IDisposable
 
         var io = ImGui.GetIO();
         bool keyboardFree = !io.WantCaptureKeyboard;
-        // Use IsWindowHovered instead of WantCaptureMouse — the latter returns true
-        // even over the 3D viewport background since there's no ImGui dockspace.
-        bool mouseFree = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
+        bool mouseFree = !DockLayout.IsMouseOverUI();
 
         // Undo/Redo keybinds
         if (keyboardFree)

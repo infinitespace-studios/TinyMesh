@@ -62,8 +62,8 @@ public class ViewportPanel : IDisposable
 
     public void HandleCameraInput(Camera camera, InputManager input)
     {
-        // Don't handle camera input when hovering an ImGui window
-        if (ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow))
+        // Don't handle camera input when mouse is over a UI panel
+        if (DockLayout.IsMouseOverUI())
             return;
 
         // MMB drag: orbit or pan

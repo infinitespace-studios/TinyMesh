@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.Xna.Framework;
 using MonoGame.ImGuiNet;
 using ImGuiNET;
@@ -28,6 +29,19 @@ public class ImGuiBackend : IUIBackend, IDisposable
     {
         _game = game;
         _imGuiRenderer = new ImGuiRenderer(game);
+
+        // Enable docking support
+        var io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+
+        // Load a proper TTF font for readability and accessibility
+        var fontPath = Path.Combine(AppContext.BaseDirectory, "Content", "Fonts", "DejaVuSans.ttf");
+        if (File.Exists(fontPath))
+        {
+            io.Fonts.Clear();
+            io.Fonts.AddFontFromFileTTF(fontPath, 16.0f);
+        }
+
         _imGuiRenderer.RebuildFontAtlas();
     }
 
