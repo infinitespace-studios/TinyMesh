@@ -13,6 +13,7 @@ public class GltfImportObject
     public string Name { get; set; }
     public HalfEdgeMesh Mesh { get; set; }
     public Matrix Transform { get; set; } = Matrix.Identity;
+    public Armature Armature { get; set; }
 }
 
 /// <summary>Result of a glTF/GLB import containing one or more objects and optional texture data.</summary>
@@ -148,6 +149,13 @@ public static class GltfImporter
 
                 mesh.RecalculateNormals();
 
+                // Import skin/armature data if present
+                Armature armature = null;
+                if (node.Skin != null)
+                {
+                    armature = ImportSkin(node, mesh, positionToVertex);
+                }
+
                 // Convert node world transform to XNA Matrix
                 var m = node.WorldMatrix;
                 var xnaTransform = new Matrix(
@@ -160,7 +168,8 @@ public static class GltfImporter
                 {
                     Name = node.Name ?? node.Mesh.Name ?? "object",
                     Mesh = mesh,
-                    Transform = xnaTransform
+                    Transform = xnaTransform,
+                    Armature = armature
                 });
             }
         }
@@ -179,6 +188,125 @@ public static class GltfImporter
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Import skin/armature data from a glTF node, building an Armature with bones
+    /// and populating vertex weights on the mesh.
+    /// </summary>
+    private static Armature ImportSkin(Node node, HalfEdgeMesh mesh,
+        Dictionary<(float, float, float), Vertex> positionToVertex)
+    {
+        var skin = node.Skin;
+        var joints = skin.Joints;
+        if (joints == null || joints.Count == 0) return null;
+
+        var armature = new Armature(skin.Name ?? "Armature");
+
+        // Build bone hierarchy from joint nodes
+        // Map joint index → Bone for parenting and weight assignment
+        var jointIndexToBone = new Dictionary<int, Bone>();
+
+        // First pass: create all bones
+        for (int i = 0; i < joints.Count; i++)
+        {
+            var jointNode = joints[i];
+            var pos = jointNode.WorldMatrix.Translation;
+            var head = new Vector3(pos.X, pos.Y, pos.Z);
+
+            // Estimate tail from first child or offset along Y
+            var tail = head + new Vector3(0, 0.1f, 0);
+            if (jointNode.VisualChildren.Any())
+            {
+                var childPos = jointNode.VisualChildren.First().WorldMatrix.Translation;
+                tail = new Vector3(childPos.X, childPos.Y, childPos.Z);
+            }
+
+            var bone = armature.AddBone(jointNode.Name ?? $"Bone_{i}", head, tail);
+            jointIndexToBone[i] = bone;
+        }
+
+        // Second pass: set parent-child relationships
+        for (int i = 0; i < joints.Count; i++)
+        {
+            var jointNode = joints[i];
+            if (jointNode.VisualParent != null)
+            {
+                // Find parent joint index
+                for (int j = 0; j < joints.Count; j++)
+                {
+                    if (j != i && joints[j] == jointNode.VisualParent)
+                    {
+                        var child = jointIndexToBone[i];
+                        var parent = jointIndexToBone[j];
+                        child.Parent = parent;
+                        if (!parent.Children.Contains(child))
+                            parent.Children.Add(child);
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Apply inverse bind matrices if available
+        var inverseBindMatrices = skin.InverseBindMatrices;
+        if (inverseBindMatrices != null)
+        {
+            for (int i = 0; i < Math.Min(inverseBindMatrices.Count, joints.Count); i++)
+            {
+                var m = inverseBindMatrices[i];
+                jointIndexToBone[i].InverseBindMatrix = new Matrix(
+                    m.M11, m.M12, m.M13, m.M14,
+                    m.M21, m.M22, m.M23, m.M24,
+                    m.M31, m.M32, m.M33, m.M34,
+                    m.M41, m.M42, m.M43, m.M44);
+
+                System.Numerics.Matrix4x4.Invert(m, out var bind);
+                jointIndexToBone[i].BindMatrix = new Matrix(
+                    bind.M11, bind.M12, bind.M13, bind.M14,
+                    bind.M21, bind.M22, bind.M23, bind.M24,
+                    bind.M31, bind.M32, bind.M33, bind.M34,
+                    bind.M41, bind.M42, bind.M43, bind.M44);
+            }
+        }
+
+        // Import JOINTS_0 and WEIGHTS_0 vertex attributes
+        foreach (var primitive in node.Mesh.Primitives)
+        {
+            var positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
+            var jointsAccessor = primitive.GetVertexAccessor("JOINTS_0")?.AsVector4Array();
+            var weightsAccessor = primitive.GetVertexAccessor("WEIGHTS_0")?.AsVector4Array();
+
+            if (positions == null || jointsAccessor == null || weightsAccessor == null)
+                continue;
+
+            for (int i = 0; i < positions.Count; i++)
+            {
+                var p = positions[i];
+                var key = (p.X, p.Y, p.Z);
+                if (!positionToVertex.TryGetValue(key, out var vertex))
+                    continue;
+
+                var j = jointsAccessor[i];
+                var w = weightsAccessor[i];
+
+                var boneWeight = new BoneWeight();
+                // Map glTF joint indices to bone IDs
+                if (w.X > 0f && jointIndexToBone.TryGetValue((int)j.X, out var b0))
+                    boneWeight.SetWeight(b0.Id, w.X);
+                if (w.Y > 0f && jointIndexToBone.TryGetValue((int)j.Y, out var b1))
+                    boneWeight.SetWeight(b1.Id, w.Y);
+                if (w.Z > 0f && jointIndexToBone.TryGetValue((int)j.Z, out var b2))
+                    boneWeight.SetWeight(b2.Id, w.Z);
+                if (w.W > 0f && jointIndexToBone.TryGetValue((int)j.W, out var b3))
+                    boneWeight.SetWeight(b3.Id, w.W);
+
+                boneWeight.Normalize();
+                mesh.VertexWeights[vertex.Id] = boneWeight;
+            }
+        }
+
+        return armature;
     }
 
     private static IEnumerable<Node> FlattenNodes(IEnumerable<Node> nodes)

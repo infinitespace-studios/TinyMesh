@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Microsoft.Xna.Framework;
+using TinyMesh.Core.Animation;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Editor;
 
@@ -12,7 +13,7 @@ namespace TinyMesh.IO;
 public static class TinyMeshFormat
 {
     private static readonly byte[] MagicBytes = "TMSH"u8.ToArray();
-    private const int FormatVersion = 1;
+    private const int FormatVersion = 2;
 
     public static void Save(string path, Scene scene)
     {
@@ -68,7 +69,47 @@ public static class TinyMeshFormat
                     writer.Write(0f); // v
                 }
             }
+
+            // Armature (v2+)
+            bool hasArmature = obj.Armature != null;
+            writer.Write(hasArmature);
+            if (hasArmature)
+            {
+                var arm = obj.Armature;
+                writer.Write(arm.Name);
+                writer.Write(arm.Bones.Count);
+                foreach (var bone in arm.Bones)
+                {
+                    writer.Write(bone.Id);
+                    writer.Write(bone.Name);
+                    writer.Write(bone.HeadPosition.X);
+                    writer.Write(bone.HeadPosition.Y);
+                    writer.Write(bone.HeadPosition.Z);
+                    writer.Write(bone.TailPosition.X);
+                    writer.Write(bone.TailPosition.Y);
+                    writer.Write(bone.TailPosition.Z);
+                    writer.Write(bone.Parent?.Id ?? -1);
+                }
+            }
+
+            // Vertex weights (v2+)
+            writer.Write(mesh.VertexWeights.Count);
+            foreach (var kvp in mesh.VertexWeights)
+            {
+                writer.Write(kvp.Key);
+                writer.Write(kvp.Value.BoneIndex0);
+                writer.Write(kvp.Value.BoneIndex1);
+                writer.Write(kvp.Value.BoneIndex2);
+                writer.Write(kvp.Value.BoneIndex3);
+                writer.Write(kvp.Value.Weight0);
+                writer.Write(kvp.Value.Weight1);
+                writer.Write(kvp.Value.Weight2);
+                writer.Write(kvp.Value.Weight3);
+            }
         }
+
+        // Animation clips (v2+) - global section after all objects
+        writer.Write(0); // clip count placeholder
     }
 
     public static Scene Load(string path)
@@ -138,6 +179,103 @@ public static class TinyMeshFormat
 
             var obj = scene.AddObject(name, mesh);
             obj.Transform = transform;
+
+            // Armature (v2+)
+            if (version >= 2)
+            {
+                bool hasArmature = reader.ReadBoolean();
+                if (hasArmature)
+                {
+                    string armName = reader.ReadString();
+                    int boneCount = reader.ReadInt32();
+                    var armature = new Armature(armName);
+                    var boneMap = new Dictionary<int, Bone>();
+                    var parentIds = new Dictionary<int, int>();
+
+                    for (int i = 0; i < boneCount; i++)
+                    {
+                        int boneId = reader.ReadInt32();
+                        string boneName = reader.ReadString();
+                        float hx = reader.ReadSingle(), hy = reader.ReadSingle(), hz = reader.ReadSingle();
+                        float tx = reader.ReadSingle(), ty = reader.ReadSingle(), tz = reader.ReadSingle();
+                        int parentId = reader.ReadInt32();
+                        parentIds[boneId] = parentId;
+
+                        var bone = armature.AddBone(boneName, new Vector3(hx, hy, hz), new Vector3(tx, ty, tz));
+                        boneMap[boneId] = bone;
+                    }
+
+                    // Link parents (two-pass for out-of-order bones)
+                    foreach (var kvp in parentIds)
+                    {
+                        if (kvp.Value >= 0 && boneMap.TryGetValue(kvp.Value, out var parent))
+                        {
+                            var bone = boneMap[kvp.Key];
+                            bone.Parent = parent;
+                            if (!parent.Children.Contains(bone))
+                                parent.Children.Add(bone);
+                        }
+                    }
+
+                    armature.ComputeBindMatrices();
+                    obj.Armature = armature;
+                }
+
+                // Vertex weights
+                int weightCount = reader.ReadInt32();
+                for (int i = 0; i < weightCount; i++)
+                {
+                    int vertId = reader.ReadInt32();
+                    var bw = new BoneWeight
+                    {
+                        BoneIndex0 = reader.ReadInt32(),
+                        BoneIndex1 = reader.ReadInt32(),
+                        BoneIndex2 = reader.ReadInt32(),
+                        BoneIndex3 = reader.ReadInt32(),
+                        Weight0 = reader.ReadSingle(),
+                        Weight1 = reader.ReadSingle(),
+                        Weight2 = reader.ReadSingle(),
+                        Weight3 = reader.ReadSingle()
+                    };
+                    if (vertexMap.TryGetValue(vertId, out var mappedVert))
+                        mesh.VertexWeights[mappedVert.Id] = bw;
+                }
+            }
+        }
+
+        // Animation clips (v2+) - global section after all objects
+        if (version >= 2)
+        {
+            int clipCount = reader.ReadInt32();
+            for (int c = 0; c < clipCount; c++)
+            {
+                string clipName = reader.ReadString();
+                float duration = reader.ReadSingle();
+                float frameRate = reader.ReadSingle();
+                var clip = new AnimationClip(clipName, duration) { FrameRate = frameRate };
+
+                int trackCount = reader.ReadInt32();
+                for (int t = 0; t < trackCount; t++)
+                {
+                    int boneId = reader.ReadInt32();
+                    string boneName = reader.ReadString();
+                    var track = clip.GetOrCreateTrack(boneId, boneName);
+
+                    int keyframeCount = reader.ReadInt32();
+                    for (int k = 0; k < keyframeCount; k++)
+                    {
+                        float time = reader.ReadSingle();
+                        float rx = reader.ReadSingle(), ry = reader.ReadSingle();
+                        float rz = reader.ReadSingle(), rw = reader.ReadSingle();
+                        float tx = reader.ReadSingle(), ty = reader.ReadSingle(), tz = reader.ReadSingle();
+                        float sx = reader.ReadSingle(), sy = reader.ReadSingle(), sz = reader.ReadSingle();
+                        track.InsertKeyframe(new BoneKeyframe(time,
+                            new Quaternion(rx, ry, rz, rw),
+                            new Vector3(tx, ty, tz),
+                            new Vector3(sx, sy, sz)));
+                    }
+                }
+            }
         }
 
         return scene;
