@@ -20,6 +20,7 @@ public class HalfEdgeMesh
     // Per-face color and palette UV storage
     public Dictionary<int, Color> FaceColors { get; } = new();
     public Dictionary<int, Vector2> FacePaletteUVs { get; } = new();
+    public Dictionary<int, BoneWeight> VertexWeights { get; } = new();
 
     private static readonly Color DefaultFaceColor = new(0.42f, 0.45f, 0.50f); // Theme.MeshFaceDefault
 
