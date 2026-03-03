@@ -26,7 +26,12 @@ public static class StatusBar
         // Mode
         ImGui.TextColored(Theme.TextMuted, "Mode:");
         ImGui.SameLine();
-        string modeName = editorState.CurrentMode == EditorMode.WeightPaint ? "Weight Paint" : editorState.CurrentMode.ToString();
+        string modeName = editorState.CurrentMode switch
+        {
+            EditorMode.WeightPaint => "Weight Paint",
+            EditorMode.Animate => "Animate",
+            _ => editorState.CurrentMode.ToString()
+        };
         ImGui.TextColored(Theme.TextSecondary, modeName);
         ImGui.SameLine();
 

@@ -82,6 +82,7 @@ public static class DockLayout
             RenderPalette();
 
         WeightPaintPanel.Render(editorState, editorState.WeightBrushTool);
+        TimelinePanel.Render(editorState);
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
         _fileDialog.Render();

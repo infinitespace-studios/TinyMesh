@@ -11,6 +11,7 @@ using TinyMesh.Core.Primitives;
 using TinyMesh.Editor.Selection;
 using TinyMesh.Editor.Texturing;
 using TinyMesh.Editor.Tools;
+using TinyMesh.Core.Animation;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI;
@@ -25,7 +26,8 @@ public enum EditorMode
     Object,
     Edit,
     Pose,
-    WeightPaint
+    WeightPaint,
+    Animate
 }
 
 public enum EditMode
@@ -75,7 +77,9 @@ public class EditorState : IDisposable
     public SelectionRenderer SelectionRenderer { get; private set; }
     public GizmoRenderer GizmoRenderer { get; private set; }
     public BoneRenderer BoneRenderer { get; private set; }
+    public WeightOverlayRenderer WeightOverlayRenderer { get; private set; }
     public CommandStack CommandStack { get; private set; }
+    public AnimationPlayer AnimationPlayer { get; private set; }
 
     // Tool system
     public List<ITool> Tools { get; private set; } = new();
@@ -96,6 +100,13 @@ public class EditorState : IDisposable
         get => _boneSelectTool?.SelectedBoneId ?? -1;
         set { if (_boneSelectTool != null) _boneSelectTool.SelectedBoneId = value; }
     }
+
+    // Pose mode bone transform state
+    private enum BonePoseMode { None, Rotate, Translate }
+    private BonePoseMode _bonePoseMode;
+    private Quaternion _bonePoseStartRotation;
+    private Vector3 _bonePoseStartTranslation;
+    private Vector2 _bonePoseMouseStart;
 
     // Object mode transform state
     private enum ObjectTransformMode { None, Move, Rotate, Scale }
@@ -130,7 +141,9 @@ public class EditorState : IDisposable
         SelectionRenderer = new SelectionRenderer(gd);
         GizmoRenderer = new GizmoRenderer(gd, game.Content);
         BoneRenderer = new BoneRenderer(gd);
+        WeightOverlayRenderer = new WeightOverlayRenderer(gd);
         CommandStack = new CommandStack();
+        AnimationPlayer = new AnimationPlayer();
 
         // Initialize tools
         _selectTool = new SelectTool();
@@ -229,6 +242,7 @@ public class EditorState : IDisposable
                     EditorMode.Edit => EditorMode.Object,
                     EditorMode.Pose => EditorMode.Object,
                     EditorMode.WeightPaint => EditorMode.Object,
+                    EditorMode.Animate => EditorMode.Object,
                     _ => EditorMode.Object
                 };
                 if (CurrentMode == EditorMode.Object)
@@ -249,6 +263,9 @@ public class EditorState : IDisposable
                 break;
             case EditorMode.WeightPaint:
                 UpdateWeightPaintMode(gameTime, keyboardFree, mouseFree);
+                break;
+            case EditorMode.Animate:
+                UpdateAnimateMode(gameTime, keyboardFree, mouseFree);
                 break;
         }
     }
@@ -432,13 +449,141 @@ public class EditorState : IDisposable
         var vp = ViewportPanel.GetViewport();
         _boneSelectTool.SetViewport(vp);
 
-        if (mouseFree)
+        var selectedBone = SelectedBoneId >= 0 ? active.Armature.FindBone(SelectedBoneId) : null;
+        bool posing = _bonePoseMode != BonePoseMode.None;
+
+        // Confirm pose with left click or Enter
+        if (posing && ((mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Left)) ||
+            (keyboardFree && InputManager.IsKeyPressed(Keys.Enter))))
+        {
+            _bonePoseMode = BonePoseMode.None;
+        }
+        // Cancel pose with right click or Escape
+        else if (posing && ((mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Right)) ||
+            (keyboardFree && InputManager.IsKeyPressed(Keys.Escape))))
+        {
+            if (selectedBone != null)
+            {
+                selectedBone.PoseRotation = _bonePoseStartRotation;
+                selectedBone.PoseTranslation = _bonePoseStartTranslation;
+                active.Armature.ComputePoseMatrices();
+                MeshRenderer.MarkDirty(active);
+            }
+            _bonePoseMode = BonePoseMode.None;
+        }
+        // Start rotate with R
+        else if (!posing && keyboardFree && InputManager.IsKeyPressed(Keys.R) && selectedBone != null)
+        {
+            _bonePoseMode = BonePoseMode.Rotate;
+            _bonePoseStartRotation = selectedBone.PoseRotation;
+            _bonePoseStartTranslation = selectedBone.PoseTranslation;
+            _bonePoseMouseStart = InputManager.MousePosition;
+        }
+        // Start translate with G
+        else if (!posing && keyboardFree && InputManager.IsKeyPressed(Keys.G) && selectedBone != null)
+        {
+            _bonePoseMode = BonePoseMode.Translate;
+            _bonePoseStartRotation = selectedBone.PoseRotation;
+            _bonePoseStartTranslation = selectedBone.PoseTranslation;
+            _bonePoseMouseStart = InputManager.MousePosition;
+        }
+        // Bone selection when not posing
+        else if (!posing && mouseFree)
+        {
             _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.Transform);
+        }
+
+        // Apply pose interactively
+        if (posing && selectedBone != null)
+        {
+            var mouseDelta = InputManager.MousePosition - _bonePoseMouseStart;
+
+            if (_bonePoseMode == BonePoseMode.Rotate)
+            {
+                float sensitivity = 0.005f;
+                var rotY = Quaternion.CreateFromAxisAngle(Vector3.Up, mouseDelta.X * sensitivity);
+                var forward = Vector3.Normalize(Camera.Target - Camera.Position);
+                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+                var rotX = Quaternion.CreateFromAxisAngle(right, mouseDelta.Y * sensitivity);
+                selectedBone.PoseRotation = rotX * rotY * _bonePoseStartRotation;
+            }
+            else if (_bonePoseMode == BonePoseMode.Translate)
+            {
+                float sensitivity = 0.002f * Camera.Distance;
+                var forward = Vector3.Normalize(Camera.Target - Camera.Position);
+                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+                var up = Vector3.Cross(right, forward);
+                var movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+                selectedBone.PoseTranslation = _bonePoseStartTranslation + movement;
+            }
+
+            active.Armature.ComputePoseMatrices();
+            MeshRenderer.MarkDirty(active);
+        }
     }
 
     private void UpdateWeightPaintMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
     {
-        // TODO: Weight brush painting
+        var active = Scene.ActiveObject;
+        if (active?.Mesh == null || active.Armature == null) return;
+
+        var vp = ViewportPanel.GetViewport();
+        _weightBrushTool.SetViewport(vp);
+
+        // Update brush tool for continuous painting
+        if (mouseFree)
+            _weightBrushTool.Update(InputManager, Camera, SelectionManager, active.Mesh, gameTime);
+
+        // Mark mesh dirty to update weight visualization
+        if (InputManager.IsMouseButtonDown(Input.MouseButton.Left))
+            MeshRenderer.MarkDirty(active);
+    }
+
+    private void UpdateAnimateMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        var active = Scene.ActiveObject;
+        if (active?.Armature == null) return;
+
+        // Tick animation player
+        if (AnimationPlayer.IsPlaying)
+        {
+            AnimationPlayer.Update((float)gameTime.ElapsedGameTime.TotalSeconds);
+            AnimationPlayer.Apply(active.Armature);
+            MeshRenderer.MarkDirty(active);
+        }
+
+        // Bone selection in animate mode (reuse bone select tool)
+        var vp = ViewportPanel.GetViewport();
+        _boneSelectTool.SetViewport(vp);
+        if (mouseFree)
+            _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.Transform);
+
+        if (keyboardFree)
+        {
+            // I key: insert keyframe for selected bone
+            if (InputManager.IsKeyPressed(Keys.I) && SelectedBoneId >= 0)
+            {
+                if (AnimationPlayer.CurrentClip == null)
+                    AnimationPlayer.CurrentClip = new AnimationClip("Action");
+
+                var bone = active.Armature.FindBone(SelectedBoneId);
+                if (bone != null)
+                {
+                    var kf = new BoneKeyframe(AnimationPlayer.CurrentTime, bone.PoseRotation, bone.PoseTranslation, bone.PoseScale);
+                    AnimationPlayer.CurrentClip.InsertKeyframe(bone.Id, bone.Name, kf);
+                }
+            }
+
+            // Space: play/pause toggle
+            if (InputManager.IsKeyPressed(Keys.Space))
+                AnimationPlayer.TogglePlayPause();
+
+            // Left/Right arrows: step frames
+            if (InputManager.IsKeyPressed(Keys.Left))
+                AnimationPlayer.PreviousFrame();
+            if (InputManager.IsKeyPressed(Keys.Right))
+                AnimationPlayer.NextFrame();
+        }
     }
 
     private void UpdateEditMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
@@ -527,6 +672,14 @@ public class EditorState : IDisposable
             GizmoRenderer.Draw(Camera, Scene.ActiveObject.Position, activeAxis);
         }
 
+        // Draw weight overlay in WeightPaint mode
+        if (CurrentMode == EditorMode.WeightPaint && Scene.ActiveObject?.Armature != null)
+        {
+            int activeBoneId = _weightBrushTool?.ActiveBoneId ?? -1;
+            if (activeBoneId >= 0)
+                WeightOverlayRenderer.Draw(Camera, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform, activeBoneId);
+        }
+
         // Draw armature bones
         if (Scene.ActiveObject?.Armature != null)
         {
@@ -598,6 +751,7 @@ public class EditorState : IDisposable
     {
         GizmoRenderer?.Dispose();
         BoneRenderer?.Dispose();
+        WeightOverlayRenderer?.Dispose();
         SelectionRenderer?.Dispose();
         MeshRenderer?.Dispose();
         PaletteManager?.Dispose();
