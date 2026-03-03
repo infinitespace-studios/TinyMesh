@@ -12,6 +12,7 @@ float3 CameraPosition;
 float GridSize = 1.0;
 float MajorGridEvery = 10.0;
 float FadeDistance = 100.0;
+float GridAlpha = 1.0;
 
 struct VSInput
 {
@@ -82,7 +83,7 @@ float4 MainPS(VSOutput input) : COLOR
 	// Distance fade
 	float dist = length(worldXZ - CameraPosition.xz);
 	float fade = 1.0 - saturate(dist / FadeDistance);
-	alpha *= fade;
+	alpha *= fade * GridAlpha;
 
 	return float4(color, alpha);
 }

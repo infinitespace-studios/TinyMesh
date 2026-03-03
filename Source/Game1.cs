@@ -51,9 +51,6 @@ public class Game1 : Game
 
     protected override void Update(GameTime gameTime)
     {
-        if (Keyboard.GetState().IsKeyDown(Keys.Escape))
-            Exit();
-
         _editorState.Update(gameTime);
         _debugServer.ProcessCommands(_editorState);
 
