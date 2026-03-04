@@ -41,12 +41,15 @@ public class Face
 
     public Vector3 ComputeNormal()
     {
-        var verts = GetVertices().ToList();
-        if (verts.Count < 3) return Vector3.Zero;
+        using var enumerator = GetVertices().GetEnumerator();
+        if (!enumerator.MoveNext()) return Vector3.Zero;
+        var p0 = enumerator.Current.Position;
+        if (!enumerator.MoveNext()) return Vector3.Zero;
+        var p1 = enumerator.Current.Position;
+        if (!enumerator.MoveNext()) return Vector3.Zero;
+        var p2 = enumerator.Current.Position;
 
-        var a = verts[1].Position - verts[0].Position;
-        var b = verts[2].Position - verts[0].Position;
-        var n = Vector3.Cross(a, b);
+        var n = Vector3.Cross(p1 - p0, p2 - p0);
         if (n.LengthSquared() > 0f)
             n.Normalize();
         Normal = n;

@@ -13,6 +13,15 @@ public static class TimelinePanel
     private static float _zoom = 1.0f;
     private static float _scrollX;
 
+    // Cached display strings
+    private static int _lastFrame = -1;
+    private static int _lastTotalFrames = -1;
+    private static string _cachedFrameStr = "";
+    private static int _lastTimeCentis = int.MinValue;
+    private static string _cachedTimeStr = "";
+    private static int _lastClipFpsRounded = -1;
+    private static string _cachedClipFpsStr = "";
+
     public static void Render(EditorState editorState)
     {
         if (editorState.CurrentMode != EditorMode.Animate) return;
@@ -72,17 +81,27 @@ public static class TimelinePanel
         ImGui.Spacing();
         ImGui.SameLine();
 
-        // Frame/time display
+        // Frame/time display (cached)
         int currentFrame = player.CurrentFrame;
         int totalFrames = player.TotalFrames;
-        ImGui.Text($"Frame: {currentFrame}/{totalFrames}");
+        if (currentFrame != _lastFrame || totalFrames != _lastTotalFrames)
+        {
+            _lastFrame = currentFrame; _lastTotalFrames = totalFrames;
+            _cachedFrameStr = $"Frame: {currentFrame}/{totalFrames}";
+        }
+        ImGui.Text(_cachedFrameStr);
         ImGui.SameLine();
-        ImGui.Text($"Time: {player.CurrentTime:F2}s");
+
+        int timeCentis = (int)(player.CurrentTime * 100);
+        if (timeCentis != _lastTimeCentis) { _lastTimeCentis = timeCentis; _cachedTimeStr = $"Time: {player.CurrentTime:F2}s"; }
+        ImGui.Text(_cachedTimeStr);
 
         if (clip != null)
         {
             ImGui.SameLine();
-            ImGui.Text($"FPS: {clip.FrameRate:F0}");
+            int clipFpsRounded = (int)(clip.FrameRate + 0.5f);
+            if (clipFpsRounded != _lastClipFpsRounded) { _lastClipFpsRounded = clipFpsRounded; _cachedClipFpsStr = $"FPS: {clip.FrameRate:F0}"; }
+            ImGui.Text(_cachedClipFpsStr);
 
             ImGui.SameLine();
             float duration = clip.Duration;

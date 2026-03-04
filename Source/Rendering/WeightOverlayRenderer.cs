@@ -13,6 +13,9 @@ public class WeightOverlayRenderer : IDisposable
 {
     private readonly GraphicsDevice _graphicsDevice;
     private readonly BasicEffect _effect;
+    private readonly List<VertexPositionColor> _vertices = new();
+    private readonly List<Vertex> _faceVerts = new();
+    private VertexPositionColor[] _vertexArray = Array.Empty<VertexPositionColor>();
 
     public WeightOverlayRenderer(GraphicsDevice graphicsDevice)
     {
@@ -31,25 +34,25 @@ public class WeightOverlayRenderer : IDisposable
     {
         if (mesh == null || mesh.Faces.Count == 0) return;
 
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
 
         foreach (var face in mesh.Faces)
         {
-            var faceVerts = new List<Vertex>();
+            _faceVerts.Clear();
             foreach (var v in face.GetVertices())
-                faceVerts.Add(v);
-            if (faceVerts.Count < 3) continue;
+                _faceVerts.Add(v);
+            if (_faceVerts.Count < 3) continue;
 
             // Fan triangulation
-            for (int i = 1; i < faceVerts.Count - 1; i++)
+            for (int i = 1; i < _faceVerts.Count - 1; i++)
             {
-                vertices.Add(MakeWeightVertex(mesh, faceVerts[0], boneId));
-                vertices.Add(MakeWeightVertex(mesh, faceVerts[i], boneId));
-                vertices.Add(MakeWeightVertex(mesh, faceVerts[i + 1], boneId));
+                _vertices.Add(MakeWeightVertex(mesh, _faceVerts[0], boneId));
+                _vertices.Add(MakeWeightVertex(mesh, _faceVerts[i], boneId));
+                _vertices.Add(MakeWeightVertex(mesh, _faceVerts[i + 1], boneId));
             }
         }
 
-        if (vertices.Count < 3) return;
+        if (_vertices.Count < 3) return;
 
         var previousBlendState = _graphicsDevice.BlendState;
         var previousDepthState = _graphicsDevice.DepthStencilState;
@@ -62,14 +65,18 @@ public class WeightOverlayRenderer : IDisposable
         _effect.Projection = camera.Projection;
         _effect.Alpha = 0.6f;
 
+        if (_vertexArray.Length < _vertices.Count)
+            _vertexArray = new VertexPositionColor[_vertices.Count];
+        _vertices.CopyTo(_vertexArray);
+
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
             _graphicsDevice.DrawUserPrimitives(
                 PrimitiveType.TriangleList,
-                vertices.ToArray(),
+                _vertexArray,
                 0,
-                vertices.Count / 3);
+                _vertices.Count / 3);
         }
 
         _effect.Alpha = 1f;

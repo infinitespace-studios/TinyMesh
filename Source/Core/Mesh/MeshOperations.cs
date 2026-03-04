@@ -222,14 +222,12 @@ public static class MeshOperations
         foreach (var face in facesToRemove)
             mesh.RemoveFace(face);
 
-        // Clean up vertices with no remaining half-edges
+        // Clean up vertices with no remaining half-edges (single-pass removal)
         var referenced = new HashSet<int>();
         foreach (var he in mesh.HalfEdges)
             referenced.Add(he.Origin.Id);
 
-        var isolated = mesh.Vertices.Where(v => !referenced.Contains(v.Id)).ToList();
-        foreach (var v in isolated)
-            mesh.Vertices.Remove(v);
+        mesh.Vertices.RemoveAll(v => !referenced.Contains(v.Id));
     }
 
     /// <summary>Removes vertices and all their connected faces.</summary>
@@ -415,21 +413,48 @@ public static class MeshOperations
         float thresholdSq = threshold * threshold;
         var merged = new HashSet<int>();
 
+        // Spatial hash grid: cell size = threshold for O(V) average lookup
+        float cellSize = threshold > 0 ? threshold : 1f;
+        float invCell = 1f / cellSize;
+        var grid = new Dictionary<(int, int, int), List<Vertex>>();
+
         var verts = mesh.Vertices.ToList();
-        for (int i = 0; i < verts.Count; i++)
+        foreach (var v in verts)
         {
-            if (merged.Contains(verts[i].Id)) continue;
-
-            var group = new List<Vertex> { verts[i] };
-
-            for (int j = i + 1; j < verts.Count; j++)
+            var key = ((int)MathF.Floor(v.Position.X * invCell),
+                        (int)MathF.Floor(v.Position.Y * invCell),
+                        (int)MathF.Floor(v.Position.Z * invCell));
+            if (!grid.TryGetValue(key, out var bucket))
             {
-                if (merged.Contains(verts[j].Id)) continue;
+                bucket = new List<Vertex>();
+                grid[key] = bucket;
+            }
+            bucket.Add(v);
+        }
 
-                if ((verts[i].Position - verts[j].Position).LengthSquared() < thresholdSq)
+        foreach (var v in verts)
+        {
+            if (merged.Contains(v.Id)) continue;
+
+            var group = new List<Vertex> { v };
+            var cx = (int)MathF.Floor(v.Position.X * invCell);
+            var cy = (int)MathF.Floor(v.Position.Y * invCell);
+            var cz = (int)MathF.Floor(v.Position.Z * invCell);
+
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -1; dz <= 1; dz++)
+            {
+                if (!grid.TryGetValue((cx + dx, cy + dy, cz + dz), out var bucket))
+                    continue;
+                foreach (var other in bucket)
                 {
-                    group.Add(verts[j]);
-                    merged.Add(verts[j].Id);
+                    if (other.Id <= v.Id || merged.Contains(other.Id)) continue;
+                    if ((v.Position - other.Position).LengthSquared() < thresholdSq)
+                    {
+                        group.Add(other);
+                        merged.Add(other.Id);
+                    }
                 }
             }
 

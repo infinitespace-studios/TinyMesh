@@ -40,12 +40,19 @@ public static class RayCaster
 
     public static RaycastHit? CastAgainstMesh(Ray ray, HalfEdgeMesh mesh, Matrix worldTransform, SelectionMode mode)
     {
+        if (mesh.Vertices.Count == 0) return null;
+
         Matrix inverseWorld = Matrix.Invert(worldTransform);
         var localOrigin = Vector3.Transform(ray.Origin, inverseWorld);
         var localDir = Vector3.TransformNormal(ray.Direction, inverseWorld);
         if (localDir.LengthSquared() > 0f)
             localDir.Normalize();
         var localRay = new Ray(localOrigin, localDir);
+
+        // Bounding box pre-filter: skip per-element testing if ray misses mesh bounds
+        var (bmin, bmax) = mesh.GetBoundingBox();
+        if (!localRay.IntersectsAABB(bmin, bmax))
+            return null;
 
         switch (mode)
         {
@@ -64,10 +71,13 @@ public static class RayCaster
     {
         float closestDist = float.MaxValue;
         RaycastHit? closestHit = null;
+        var verts = new List<Vertex>();
 
         foreach (var face in mesh.Faces)
         {
-            var verts = face.GetVertices().ToList();
+            verts.Clear();
+            foreach (var v in face.GetVertices())
+                verts.Add(v);
             if (verts.Count < 3) continue;
 
             // Fan triangulation

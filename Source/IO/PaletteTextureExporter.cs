@@ -15,8 +15,21 @@ public static class PaletteTextureExporter
     /// </summary>
     public static void SavePng(string pngPath, Texture2D texture)
     {
-        using var stream = File.Create(pngPath);
-        texture.SaveAsPng(stream, texture.Width, texture.Height);
+        var dir = Path.GetDirectoryName(pngPath) ?? ".";
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+            using (var stream = File.Create(tempPath))
+            {
+                texture.SaveAsPng(stream, texture.Width, texture.Height);
+                stream.Flush();
+            }
+            File.Move(tempPath, pngPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     /// <summary>
@@ -25,8 +38,20 @@ public static class PaletteTextureExporter
     /// </summary>
     public static void SavePng(string pngPath, Color[] colors, int width, int height)
     {
-        using var stream = File.Create(pngPath);
-        WritePng(stream, colors, width, height);
+        var dir = Path.GetDirectoryName(pngPath) ?? ".";
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+            using (var stream = File.Create(tempPath))
+            {
+                WritePng(stream, colors, width, height);
+            }
+            File.Move(tempPath, pngPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     /// <summary>

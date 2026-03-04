@@ -54,13 +54,37 @@ public static class MeshValidator
     {
         var verts = mesh.Vertices;
         float epsSq = epsilon * epsilon;
-        for (int i = 0; i < verts.Count; i++)
+        float cellSize = epsilon > 0 ? epsilon : 1f;
+        float invCell = 1f / cellSize;
+        var grid = new Dictionary<(int, int, int), List<Vertex>>();
+
+        foreach (var v in verts)
         {
-            for (int j = i + 1; j < verts.Count; j++)
+            var cx = (int)MathF.Floor(v.Position.X * invCell);
+            var cy = (int)MathF.Floor(v.Position.Y * invCell);
+            var cz = (int)MathF.Floor(v.Position.Z * invCell);
+
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -1; dz <= 1; dz++)
             {
-                if (Vector3.DistanceSquared(verts[i].Position, verts[j].Position) < epsSq)
-                    return true;
+                if (grid.TryGetValue((cx + dx, cy + dy, cz + dz), out var bucket))
+                {
+                    foreach (var other in bucket)
+                    {
+                        if (Vector3.DistanceSquared(v.Position, other.Position) < epsSq)
+                            return true;
+                    }
+                }
             }
+
+            var key = (cx, cy, cz);
+            if (!grid.TryGetValue(key, out var myBucket))
+            {
+                myBucket = new List<Vertex>();
+                grid[key] = myBucket;
+            }
+            myBucket.Add(v);
         }
         return false;
     }
@@ -70,19 +94,52 @@ public static class MeshValidator
         var verts = mesh.Vertices;
         float epsSq = epsilon * epsilon;
 
+        // Spatial hash grid for O(V) average duplicate detection
+        float cellSize = epsilon > 0 ? epsilon : 1f;
+        float invCell = 1f / cellSize;
+        var grid = new Dictionary<(int, int, int), List<int>>();
+
         // Map each duplicate vertex to the vertex it should merge into
         var mergeMap = new Dictionary<Vertex, Vertex>();
         for (int i = 0; i < verts.Count; i++)
         {
             if (mergeMap.ContainsKey(verts[i]))
                 continue;
-            for (int j = i + 1; j < verts.Count; j++)
+
+            var pos = verts[i].Position;
+            var cx = (int)MathF.Floor(pos.X * invCell);
+            var cy = (int)MathF.Floor(pos.Y * invCell);
+            var cz = (int)MathF.Floor(pos.Z * invCell);
+
+            for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+            for (int dz = -1; dz <= 1; dz++)
             {
-                if (mergeMap.ContainsKey(verts[j]))
+                if (!grid.TryGetValue((cx + dx, cy + dy, cz + dz), out var bucket))
                     continue;
-                if (Vector3.DistanceSquared(verts[i].Position, verts[j].Position) < epsSq)
-                    mergeMap[verts[j]] = verts[i];
+                foreach (int j in bucket)
+                {
+                    if (j >= i || mergeMap.ContainsKey(verts[j]))
+                        continue;
+                    if (Vector3.DistanceSquared(pos, verts[j].Position) < epsSq)
+                    {
+                        mergeMap[verts[i]] = verts[j];
+                        goto nextVertex;
+                    }
+                }
             }
+
+            // No duplicate found — register this vertex in the grid
+            {
+                var key = (cx, cy, cz);
+                if (!grid.TryGetValue(key, out var myBucket))
+                {
+                    myBucket = new List<int>();
+                    grid[key] = myBucket;
+                }
+                myBucket.Add(i);
+            }
+            nextVertex:;
         }
 
         if (mergeMap.Count == 0)

@@ -30,13 +30,13 @@ public class MeshSnapshot
 
     public static MeshSnapshot Capture(HalfEdgeMesh mesh)
     {
-        var vertices = mesh.Vertices
-            .Select(v => (v.Id, v.Position))
-            .ToList();
+        var vertices = new List<(int Id, Vector3 Position)>(mesh.Vertices.Count);
+        foreach (var v in mesh.Vertices)
+            vertices.Add((v.Id, v.Position));
 
-        var faces = mesh.Faces
-            .Select(f => (f.Id, f.GetVertices().Select(v => v.Id).ToArray()))
-            .ToList();
+        var faces = new List<(int faceId, int[] vertexIds)>(mesh.Faces.Count);
+        foreach (var f in mesh.Faces)
+            faces.Add((f.Id, f.GetVertices().Select(v => v.Id).ToArray()));
 
         var faceColors = new Dictionary<int, Color>(mesh.FaceColors);
         var facePaletteUVs = new Dictionary<int, Vector2>(mesh.FacePaletteUVs);

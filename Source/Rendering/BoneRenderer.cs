@@ -15,6 +15,9 @@ public class BoneRenderer : IDisposable
     private static readonly Color SelectedBoneColor = new Color(100, 200, 255);
     private static readonly Color JointColor = new Color(255, 180, 50);
 
+    private readonly List<VertexPositionColor> _vertices = new();
+    private VertexPositionColor[] _vertexArray = Array.Empty<VertexPositionColor>();
+
     public BoneRenderer(GraphicsDevice graphicsDevice)
     {
         _graphicsDevice = graphicsDevice;
@@ -40,36 +43,40 @@ public class BoneRenderer : IDisposable
         _effect.Projection = camera.Projection;
         _effect.World = worldTransform;
 
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
 
         foreach (var bone in armature.Bones)
         {
             var color = bone.Id == selectedBoneId ? SelectedBoneColor : BoneColor;
-            BuildOctahedralBone(vertices, bone.HeadPosition, bone.TailPosition, color);
+            BuildOctahedralBone(_vertices, bone.HeadPosition, bone.TailPosition, color);
 
             // Draw joint sphere indicator (small cross at head)
             var jointCol = bone.Id == selectedBoneId ? SelectedBoneColor : JointColor;
             float jointSize = bone.Length * 0.1f;
             if (jointSize < 0.02f) jointSize = 0.02f;
             var head = bone.HeadPosition;
-            vertices.Add(new VertexPositionColor(head - Vector3.UnitX * jointSize, jointCol));
-            vertices.Add(new VertexPositionColor(head + Vector3.UnitX * jointSize, jointCol));
-            vertices.Add(new VertexPositionColor(head - Vector3.UnitY * jointSize, jointCol));
-            vertices.Add(new VertexPositionColor(head + Vector3.UnitY * jointSize, jointCol));
-            vertices.Add(new VertexPositionColor(head - Vector3.UnitZ * jointSize, jointCol));
-            vertices.Add(new VertexPositionColor(head + Vector3.UnitZ * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head - Vector3.UnitX * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head + Vector3.UnitX * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head - Vector3.UnitY * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head + Vector3.UnitY * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head - Vector3.UnitZ * jointSize, jointCol));
+            _vertices.Add(new VertexPositionColor(head + Vector3.UnitZ * jointSize, jointCol));
         }
 
-        if (vertices.Count < 2) return;
+        if (_vertices.Count < 2) return;
+
+        if (_vertexArray.Length < _vertices.Count)
+            _vertexArray = new VertexPositionColor[_vertices.Count];
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
             _graphicsDevice.DrawUserPrimitives(
                 PrimitiveType.LineList,
-                vertices.ToArray(),
+                _vertexArray,
                 0,
-                vertices.Count / 2);
+                _vertices.Count / 2);
         }
 
         _graphicsDevice.DepthStencilState = previousDepthState;

@@ -11,6 +11,9 @@ namespace TinyMesh.IO;
 
 public static class ObjExporter
 {
+    private static string SanitizeName(string name) =>
+        string.Concat(name.Select(c => char.IsControl(c) ? '_' : c));
+
     public static void Export(string path, HalfEdgeMesh mesh, string objectName = "mesh",
         Texture2D paletteTexture = null)
     {
@@ -22,11 +25,14 @@ public static class ObjExporter
         SavePaletteTexture(Path.Combine(dir, textureName), paletteTexture);
         WriteMtlFile(Path.Combine(dir, baseName + ".mtl"), textureName);
 
-        using var writer = new StreamWriter(path);
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+        using var writer = new StreamWriter(tempPath);
 
         writer.WriteLine("# TinyMesh OBJ Export");
         writer.WriteLine($"mtllib {baseName}.mtl");
-        writer.WriteLine($"o {objectName}");
+        writer.WriteLine($"o {SanitizeName(objectName)}");
 
         // Build vertex index map (OBJ uses 1-based indices)
         var vertexIndexMap = new Dictionary<int, int>();
@@ -68,6 +74,15 @@ public static class ObjExporter
             writer.WriteLine($"f {string.Join(' ', parts)}");
             normalIndex++;
         }
+
+        writer.Flush();
+        writer.Dispose();
+        File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     public static void ExportScene(string path, Scene scene, Texture2D paletteTexture = null)
@@ -80,7 +95,10 @@ public static class ObjExporter
         SavePaletteTexture(Path.Combine(dir, textureName), paletteTexture);
         WriteMtlFile(Path.Combine(dir, baseName + ".mtl"), textureName);
 
-        using var writer = new StreamWriter(path);
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+        using var writer = new StreamWriter(tempPath);
 
         writer.WriteLine("# TinyMesh OBJ Export");
         writer.WriteLine($"mtllib {baseName}.mtl");
@@ -92,7 +110,7 @@ public static class ObjExporter
         foreach (var obj in scene.Objects)
         {
             var mesh = obj.Mesh;
-            writer.WriteLine($"o {obj.Name}");
+            writer.WriteLine($"o {SanitizeName(obj.Name)}");
 
             var vertexIndexMap = new Dictionary<int, int>();
             int index = vertexOffset + 1;
@@ -138,16 +156,37 @@ public static class ObjExporter
             normalOffset += mesh.Faces.Count;
             vtOffset += mesh.Faces.Count;
         }
+
+        writer.Flush();
+        writer.Dispose();
+        File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     private static void WriteMtlFile(string mtlPath, string textureName)
     {
-        using var writer = new StreamWriter(mtlPath);
-        writer.WriteLine("# TinyMesh MTL Export");
-        writer.WriteLine("newmtl palette");
-        writer.WriteLine("Ka 1.0 1.0 1.0");
-        writer.WriteLine("Kd 1.0 1.0 1.0");
-        writer.WriteLine($"map_Kd {textureName}");
+        var dir = Path.GetDirectoryName(mtlPath) ?? ".";
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+            using (var writer = new StreamWriter(tempPath))
+            {
+                writer.WriteLine("# TinyMesh MTL Export");
+                writer.WriteLine("newmtl palette");
+                writer.WriteLine("Ka 1.0 1.0 1.0");
+                writer.WriteLine("Kd 1.0 1.0 1.0");
+                writer.WriteLine($"map_Kd {textureName}");
+            }
+            File.Move(tempPath, mtlPath, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     private static void SavePaletteTexture(string pngPath, Texture2D paletteTexture)

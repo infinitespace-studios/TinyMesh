@@ -27,8 +27,13 @@ public class ObjImportResult
 
 public static class ObjImporter
 {
+    private const int MaxVertices = 1_000_000;
+    private const int MaxFaces = 1_000_000;
+
     public static HalfEdgeMesh Import(string path)
     {
+        try
+        {
         var result = ImportWithMaterial(path);
         // If single object, return it directly; if multiple, merge into one for backward compat
         if (result.Objects.Count == 1)
@@ -53,10 +58,18 @@ public static class ObjImporter
         }
         merged.RecalculateNormals();
         return merged;
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is FormatException or IndexOutOfRangeException or ArgumentOutOfRangeException or OverflowException or IOException)
+        {
+            throw new InvalidDataException("Failed to load OBJ file", ex);
+        }
     }
 
     public static ObjImportResult ImportWithMaterial(string path)
     {
+        try
+        {
         // Global vertex/texcoord lists (OBJ indices are global across all objects)
         var allVertices = new List<Vector3>();
         var texCoords = new List<Vector2>();
@@ -102,6 +115,8 @@ public static class ObjImporter
                     float y = float.Parse(parts[2], CultureInfo.InvariantCulture);
                     float z = float.Parse(parts[3], CultureInfo.InvariantCulture);
                     allVertices.Add(new Vector3(x, y, z));
+                    if (allVertices.Count > MaxVertices)
+                        throw new InvalidDataException($"OBJ file exceeds maximum vertex count of {MaxVertices}");
                     break;
                 }
                 case "vt" when parts.Length >= 3:
@@ -132,13 +147,20 @@ public static class ObjImporter
                             vertIndex -= 1;
                         vertIndices[i - 1] = vertIndex;
 
+                        if (vertIndex < 0 || vertIndex >= allVertices.Count)
+                            throw new InvalidDataException($"OBJ face references invalid vertex index: {vertIndex}");
+
                         if (i == 1 && component.Length >= 2 && !string.IsNullOrEmpty(component[1]))
                         {
                             int vtIdx = int.Parse(component[1], CultureInfo.InvariantCulture);
                             firstVtIndex = vtIdx < 0 ? texCoords.Count + vtIdx : vtIdx - 1;
+                            if (firstVtIndex < 0 || firstVtIndex >= texCoords.Count)
+                                throw new InvalidDataException($"OBJ face references invalid UV index: {firstVtIndex}");
                         }
                     }
                     current.faces.Add((vertIndices, firstVtIndex));
+                    if (current.faces.Count > MaxFaces)
+                        throw new InvalidDataException($"OBJ file exceeds maximum face count of {MaxFaces}");
                     break;
                 }
             }
@@ -179,12 +201,18 @@ public static class ObjImporter
         // Resolve texture path from MTL
         if (mtlLib != null)
         {
-            var mtlPath = Path.Combine(dir, mtlLib);
+            var mtlPath = SafeResolvePath(dir, mtlLib);
             if (File.Exists(mtlPath))
                 result.TexturePath = ParseMtlForTexture(mtlPath, dir);
         }
 
         return result;
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is FormatException or IndexOutOfRangeException or ArgumentOutOfRangeException or OverflowException or IOException)
+        {
+            throw new InvalidDataException("Failed to load OBJ file", ex);
+        }
     }
 
     private static string ParseMtlForTexture(string mtlPath, string dir)
@@ -195,11 +223,24 @@ public static class ObjImporter
             if (line.StartsWith("map_Kd ", StringComparison.OrdinalIgnoreCase))
             {
                 var texFile = line.Substring(7).Trim();
-                var resolved = Path.Combine(dir, texFile);
+                var resolved = SafeResolvePath(dir, texFile);
                 if (File.Exists(resolved))
                     return resolved;
             }
         }
         return null;
+    }
+
+    private static string SafeResolvePath(string baseDir, string relativePath)
+    {
+        if (string.IsNullOrWhiteSpace(relativePath))
+            throw new InvalidDataException("Empty path reference");
+        if (Path.IsPathRooted(relativePath))
+            throw new InvalidDataException($"Absolute path not allowed: {relativePath}");
+        var full = Path.GetFullPath(Path.Combine(baseDir, relativePath));
+        var baseFull = Path.GetFullPath(baseDir) + Path.DirectorySeparatorChar;
+        if (!full.StartsWith(baseFull))
+            throw new InvalidDataException($"Path escapes base directory: {relativePath}");
+        return full;
     }
 }

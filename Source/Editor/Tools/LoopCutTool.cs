@@ -70,7 +70,7 @@ public class LoopCutTool : ITool
 
         if (hit.HasValue && hit.Value.EdgeIndex >= 0)
         {
-            var edge = mesh.HalfEdges.FirstOrDefault(e => e.Id == hit.Value.EdgeIndex);
+            var edge = mesh.GetHalfEdgeById(hit.Value.EdgeIndex);
             if (edge != _hoveredEdge)
             {
                 _hoveredEdge = edge;

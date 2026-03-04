@@ -15,7 +15,9 @@ public class Game1 : Game
     private SpriteBatch _spriteBatch;
     private EditorState _editorState;
     private IUIBackend _uiBackend;
+#if DEBUG
     private DebugServer _debugServer;
+#endif
 
     public Game1()
     {
@@ -38,8 +40,10 @@ public class Game1 : Game
 
         Theme.Apply();
 
+#if DEBUG
         _debugServer = new DebugServer(GraphicsDevice);
         _debugServer.Start();
+#endif
 
         base.Initialize();
     }
@@ -52,14 +56,18 @@ public class Game1 : Game
     protected override void Update(GameTime gameTime)
     {
         _editorState.Update(gameTime);
+#if DEBUG
         _debugServer.ProcessCommands(_editorState);
+#endif
 
         base.Update(gameTime);
     }
 
     protected override void Draw(GameTime gameTime)
     {
+#if DEBUG
         _debugServer.BeginCapture();
+#endif
 
         // Draw 3D scene directly to backbuffer (viewport fills entire window)
         _editorState.Draw(gameTime);
@@ -69,7 +77,9 @@ public class Game1 : Game
         DrawUI();
         _uiBackend.EndFrame();
 
+#if DEBUG
         _debugServer.EndCapture(_spriteBatch);
+#endif
 
         base.Draw(gameTime);
     }
@@ -84,7 +94,9 @@ public class Game1 : Game
     {
         if (disposing)
         {
+#if DEBUG
             _debugServer?.Dispose();
+#endif
             _editorState?.Dispose();
             (_uiBackend as IDisposable)?.Dispose();
         }

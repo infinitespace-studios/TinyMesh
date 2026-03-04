@@ -17,7 +17,7 @@ public class ExtrudeTool : ITool
     public bool IsActive { get; private set; }
     public bool IsTransforming { get; private set; }
 
-    private HashSet<int> _extrudedVertexIds = new();
+    private List<Vertex> _extrudedVertices = new();
     private Vector3 _extrudeNormal;
     private float _extrudeDistance;
     private CommandStack _commandStack;
@@ -56,8 +56,10 @@ public class ExtrudeTool : ITool
         // Confirm
         if (input.IsMouseButtonPressed(MouseButton.Left))
         {
+            mesh.RecalculateNormals();
+            OnMeshModified?.Invoke();
             IsTransforming = false;
-            _extrudedVertexIds.Clear();
+            _extrudedVertices.Clear();
             _axisConstraint = null;
             return;
         }
@@ -68,7 +70,7 @@ public class ExtrudeTool : ITool
             if (_commandPushed)
                 _commandStack.Undo();
             IsTransforming = false;
-            _extrudedVertexIds.Clear();
+            _extrudedVertices.Clear();
             _axisConstraint = null;
             OnMeshModified?.Invoke();
             return;
@@ -98,13 +100,20 @@ public class ExtrudeTool : ITool
                 var c = _axisConstraint.Value;
                 movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
             }
-            foreach (var v in mesh.Vertices)
+            foreach (var v in _extrudedVertices)
             {
-                if (_extrudedVertexIds.Contains(v.Id))
-                    v.Position += movement;
+                v.Position += movement;
             }
 
-            mesh.RecalculateNormals();
+            var affectedFaces = new HashSet<Face>();
+            foreach (var v in _extrudedVertices)
+            {
+                foreach (var face in mesh.GetVertexFaces(v))
+                    affectedFaces.Add(face);
+            }
+            if (affectedFaces.Count > 0)
+                mesh.RecalculateNormalsForFaces(affectedFaces);
+
             OnMeshModified?.Invoke();
         }
     }
@@ -131,12 +140,12 @@ public class ExtrudeTool : ITool
         _commandStack.Execute(cmd);
         _commandPushed = true;
 
-        // Find newly created vertices (those not in the pre-extrude set)
-        _extrudedVertexIds.Clear();
+        // Collect newly created vertex references directly (those not in the pre-extrude set)
+        _extrudedVertices.Clear();
         foreach (var v in mesh.Vertices)
         {
             if (!existingIds.Contains(v.Id))
-                _extrudedVertexIds.Add(v.Id);
+                _extrudedVertices.Add(v);
         }
 
         _extrudeDistance = 0f;

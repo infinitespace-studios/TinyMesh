@@ -31,16 +31,9 @@ public class Camera
     private const float MaxPitch = MathHelper.PiOver2 - 0.0175f;  // ~89°
     private const float MinDistance = 0.5f;
 
-    public Vector3 Position
-    {
-        get
-        {
-            float x = Distance * MathF.Cos(Pitch) * MathF.Cos(Yaw);
-            float y = Distance * MathF.Sin(Pitch);
-            float z = Distance * MathF.Cos(Pitch) * MathF.Sin(Yaw);
-            return Target + new Vector3(x, y, z);
-        }
-    }
+    private Vector3 _cachedPosition;
+
+    public Vector3 Position => _cachedPosition;
 
     public Camera(float aspectRatio)
     {
@@ -58,7 +51,13 @@ public class Camera
 
     public void UpdateMatrices()
     {
-        View = Matrix.CreateLookAt(Position, Target, Vector3.Up);
+        float cosPitch = MathF.Cos(Pitch);
+        _cachedPosition = Target + new Vector3(
+            Distance * cosPitch * MathF.Cos(Yaw),
+            Distance * MathF.Sin(Pitch),
+            Distance * cosPitch * MathF.Sin(Yaw));
+
+        View = Matrix.CreateLookAt(_cachedPosition, Target, Vector3.Up);
 
         if (IsOrthographic)
         {

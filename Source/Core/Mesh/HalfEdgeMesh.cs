@@ -17,6 +17,14 @@ public class HalfEdgeMesh
     // Maps (originVertexId, destVertexId) -> HalfEdge for efficient twin lookup
     private readonly Dictionary<(int, int), HalfEdge> _edgeLookup = new();
 
+    // O(1) half-edge lookup by ID
+    private readonly Dictionary<int, HalfEdge> _halfEdgeById = new();
+
+    // Cached axis-aligned bounding box
+    private Vector3 _boundsMin;
+    private Vector3 _boundsMax;
+    private bool _boundsDirty = true;
+
     // Per-face color and palette UV storage
     public Dictionary<int, Color> FaceColors { get; } = new();
     public Dictionary<int, Vector2> FacePaletteUVs { get; } = new();
@@ -51,6 +59,7 @@ public class HalfEdgeMesh
     {
         var v = new Vertex(_nextVertexId++, position);
         Vertices.Add(v);
+        _boundsDirty = true;
         return v;
     }
 
@@ -70,6 +79,7 @@ public class HalfEdgeMesh
             he.Face = face;
             edges[i] = he;
             HalfEdges.Add(he);
+            _halfEdgeById[he.Id] = he;
         }
 
         // 2. Link Next/Previous in a cycle
@@ -111,6 +121,7 @@ public class HalfEdgeMesh
         face.ComputeNormal();
 
         Faces.Add(face);
+        _boundsDirty = true;
         return face;
     }
 
@@ -151,11 +162,13 @@ public class HalfEdgeMesh
             }
 
             HalfEdges.Remove(he);
+            _halfEdgeById.Remove(he.Id);
         }
 
         Faces.Remove(f);
         FaceColors.Remove(f.Id);
         FacePaletteUVs.Remove(f.Id);
+        _boundsDirty = true;
     }
 
     public IEnumerable<Vertex> GetVertexNeighbors(Vertex v)
@@ -244,6 +257,12 @@ public class HalfEdgeMesh
             f.ComputeNormal();
     }
 
+    public void RecalculateNormalsForFaces(IEnumerable<Face> faces)
+    {
+        foreach (var f in faces)
+            f.ComputeNormal();
+    }
+
     public int EdgeCount
     {
         get
@@ -261,16 +280,63 @@ public class HalfEdgeMesh
         }
     }
 
+    /// <summary>O(1) half-edge lookup by ID.</summary>
+    public HalfEdge GetHalfEdgeById(int id)
+    {
+        _halfEdgeById.TryGetValue(id, out var he);
+        return he;
+    }
+
+    /// <summary>Returns the cached axis-aligned bounding box of all vertex positions (local space).</summary>
+    public (Vector3 Min, Vector3 Max) GetBoundingBox()
+    {
+        if (_boundsDirty)
+        {
+            RecomputeBounds();
+            _boundsDirty = false;
+        }
+        return (_boundsMin, _boundsMax);
+    }
+
+    /// <summary>Mark bounding box as stale (call after moving vertex positions externally).</summary>
+    public void InvalidateBounds() => _boundsDirty = true;
+
+    private void RecomputeBounds()
+    {
+        if (Vertices.Count == 0)
+        {
+            _boundsMin = Vector3.Zero;
+            _boundsMax = Vector3.Zero;
+            return;
+        }
+        var min = new Vector3(float.MaxValue);
+        var max = new Vector3(float.MinValue);
+        foreach (var v in Vertices)
+        {
+            var p = v.Position;
+            if (p.X < min.X) min.X = p.X;
+            if (p.Y < min.Y) min.Y = p.Y;
+            if (p.Z < min.Z) min.Z = p.Z;
+            if (p.X > max.X) max.X = p.X;
+            if (p.Y > max.Y) max.Y = p.Y;
+            if (p.Z > max.Z) max.Z = p.Z;
+        }
+        _boundsMin = min;
+        _boundsMax = max;
+    }
+
     public void Clear()
     {
         Vertices.Clear();
         HalfEdges.Clear();
         Faces.Clear();
         _edgeLookup.Clear();
+        _halfEdgeById.Clear();
         FaceColors.Clear();
         FacePaletteUVs.Clear();
         _nextVertexId = 0;
         _nextHalfEdgeId = 0;
         _nextFaceId = 0;
+        _boundsDirty = true;
     }
 }

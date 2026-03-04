@@ -265,11 +265,22 @@ public static class GltfExporter
     {
         var model = scene.ToGltf2();
 
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext == ".glb")
-            model.SaveGLB(path);
-        else
-            model.SaveGLTF(path);
+        var dir = Path.GetDirectoryName(path) ?? ".";
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+            var ext = Path.GetExtension(path).ToLowerInvariant();
+            if (ext == ".glb")
+                model.SaveGLB(tempPath);
+            else
+                model.SaveGLTF(tempPath);
+
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     private static byte[] GetPalettePngBytes(Texture2D paletteTexture)

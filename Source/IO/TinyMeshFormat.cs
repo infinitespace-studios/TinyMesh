@@ -17,7 +17,11 @@ public static class TinyMeshFormat
 
     public static void Save(string path, Scene scene)
     {
-        using var stream = File.Create(path);
+        var dir = Path.GetDirectoryName(path) ?? ".";
+        var tempPath = Path.Combine(dir, Path.GetRandomFileName());
+        try
+        {
+        using var stream = File.Create(tempPath);
         using var writer = new BinaryWriter(stream, Encoding.UTF8);
 
         // Header
@@ -110,6 +114,17 @@ public static class TinyMeshFormat
 
         // Animation clips (v2+) - global section after all objects
         writer.Write(0); // clip count placeholder
+
+        writer.Flush();
+        stream.Flush();
+        writer.Dispose();
+        stream.Dispose();
+        File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+        }
     }
 
     public static Scene Load(string path)
@@ -117,6 +132,8 @@ public static class TinyMeshFormat
         using var stream = File.OpenRead(path);
         using var reader = new BinaryReader(stream, Encoding.UTF8);
 
+        try
+        {
         // Verify magic bytes
         var magic = reader.ReadBytes(4);
         if (!magic.SequenceEqual(MagicBytes))
@@ -127,6 +144,7 @@ public static class TinyMeshFormat
             throw new InvalidDataException($"Unsupported .tmesh version: {version}");
 
         int objectCount = reader.ReadInt32();
+        ValidateCount(objectCount, 10_000, "object count");
         var scene = new Scene();
 
         for (int o = 0; o < objectCount; o++)
@@ -135,7 +153,9 @@ public static class TinyMeshFormat
             var transform = ReadMatrix(reader);
 
             int vertexCount = reader.ReadInt32();
+            ValidateCount(vertexCount, 1_000_000, "vertex count");
             int faceCount = reader.ReadInt32();
+            ValidateCount(faceCount, 1_000_000, "face count");
 
             var mesh = new HalfEdgeMesh();
             var vertexMap = new Dictionary<int, Vertex>();
@@ -155,11 +175,14 @@ public static class TinyMeshFormat
             for (int i = 0; i < faceCount; i++)
             {
                 int vertCount = reader.ReadInt32();
+                ValidateCount(vertCount, 1_000, "vertices per face");
                 var faceVerts = new Vertex[vertCount];
                 for (int j = 0; j < vertCount; j++)
                 {
                     int vid = reader.ReadInt32();
-                    faceVerts[j] = vertexMap[vid];
+                    if (!vertexMap.TryGetValue(vid, out var vertex))
+                        throw new InvalidDataException($"Unknown vertex ID: {vid}");
+                    faceVerts[j] = vertex;
                 }
                 mesh.AddFace(faceVerts);
             }
@@ -168,6 +191,7 @@ public static class TinyMeshFormat
             for (int i = 0; i < faceCount; i++)
             {
                 int uvCount = reader.ReadInt32();
+                ValidateCount(uvCount, 1_000, "UV count per face");
                 for (int j = 0; j < uvCount; j++)
                 {
                     reader.ReadSingle(); // u
@@ -188,6 +212,7 @@ public static class TinyMeshFormat
                 {
                     string armName = reader.ReadString();
                     int boneCount = reader.ReadInt32();
+                    ValidateCount(boneCount, 10_000, "bone count");
                     var armature = new Armature(armName);
                     var boneMap = new Dictionary<int, Bone>();
                     var parentIds = new Dictionary<int, int>();
@@ -223,6 +248,7 @@ public static class TinyMeshFormat
 
                 // Vertex weights
                 int weightCount = reader.ReadInt32();
+                ValidateCount(weightCount, 1_000_000, "weight count");
                 for (int i = 0; i < weightCount; i++)
                 {
                     int vertId = reader.ReadInt32();
@@ -247,6 +273,7 @@ public static class TinyMeshFormat
         if (version >= 2)
         {
             int clipCount = reader.ReadInt32();
+            ValidateCount(clipCount, 10_000, "clip count");
             for (int c = 0; c < clipCount; c++)
             {
                 string clipName = reader.ReadString();
@@ -255,6 +282,7 @@ public static class TinyMeshFormat
                 var clip = new AnimationClip(clipName, duration) { FrameRate = frameRate };
 
                 int trackCount = reader.ReadInt32();
+                ValidateCount(trackCount, 10_000, "track count");
                 for (int t = 0; t < trackCount; t++)
                 {
                     int boneId = reader.ReadInt32();
@@ -262,6 +290,7 @@ public static class TinyMeshFormat
                     var track = clip.GetOrCreateTrack(boneId, boneName);
 
                     int keyframeCount = reader.ReadInt32();
+                    ValidateCount(keyframeCount, 1_000_000, "keyframe count");
                     for (int k = 0; k < keyframeCount; k++)
                     {
                         float time = reader.ReadSingle();
@@ -279,6 +308,18 @@ public static class TinyMeshFormat
         }
 
         return scene;
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is EndOfStreamException or IOException or FormatException or OverflowException or KeyNotFoundException or ArgumentOutOfRangeException)
+        {
+            throw new InvalidDataException("Failed to load .tmesh file", ex);
+        }
+    }
+
+    private static void ValidateCount(int count, int max, string name)
+    {
+        if (count < 0 || count > max)
+            throw new InvalidDataException($"Invalid {name}: {count} (max {max})");
     }
 
     private static void WriteMatrix(BinaryWriter writer, Matrix m)

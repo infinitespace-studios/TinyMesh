@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Microsoft.Xna.Framework;
 using SharpGLTF.Schema2;
@@ -29,8 +30,13 @@ public class GltfImportResult
 
 public static class GltfImporter
 {
+    private const int MaxVertices = 1_000_000;
+    private const int MaxTriangles = 1_000_000;
+
     public static HalfEdgeMesh Import(string path)
     {
+        try
+        {
         var result = ImportWithMaterial(path);
         if (result.Objects.Count == 1)
             return result.Objects[0].Mesh;
@@ -60,12 +66,28 @@ public static class GltfImporter
         }
         merged.RecalculateNormals();
         return merged;
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException or ArgumentOutOfRangeException or IOException or FormatException)
+        {
+            throw new InvalidDataException("Failed to load glTF file", ex);
+        }
     }
 
     public static GltfImportResult ImportWithMaterial(string path)
     {
+        try
+        {
         var model = ModelRoot.Load(path);
         var result = new GltfImportResult();
+
+        // S13: URI safety check
+        foreach (var image in model.LogicalImages)
+        {
+            var uri = image.Content.SourcePath ?? "";
+            if (uri.Contains(".."))
+                throw new InvalidDataException($"Unsafe URI in glTF: {uri}");
+        }
 
         // Process each node that references a mesh
         foreach (var scene in model.LogicalScenes)
@@ -84,8 +106,14 @@ public static class GltfImporter
                     var positions = primitive.GetVertexAccessor("POSITION")?.AsVector3Array();
                     if (positions == null) continue;
 
+                    if (positions.Count > MaxVertices)
+                        throw new InvalidDataException($"Mesh exceeds max vertex count ({positions.Count} > {MaxVertices})");
+
                     var texCoords = primitive.GetVertexAccessor("TEXCOORD_0")?.AsVector2Array();
                     var indices = primitive.GetIndexAccessor()?.AsIndicesArray();
+
+                    if (indices != null && indices.Count / 3 > MaxTriangles)
+                        throw new InvalidDataException($"Mesh exceeds max triangle count ({indices.Count / 3} > {MaxTriangles})");
 
                     indexToVertex.Clear();
                     for (int i = 0; i < positions.Count; i++)
@@ -104,17 +132,27 @@ public static class GltfImporter
                     {
                         for (int i = 0; i + 2 < indices.Count; i += 3)
                         {
-                            var v0 = indexToVertex[(int)indices[i]];
-                            var v1 = indexToVertex[(int)indices[i + 1]];
-                            var v2 = indexToVertex[(int)indices[i + 2]];
+                            int idx0 = (int)indices[i];
+                            if (idx0 < 0 || idx0 >= positions.Count)
+                                throw new InvalidDataException($"glTF index {idx0} out of range [0, {positions.Count})");
+                            int idx1 = (int)indices[i + 1];
+                            if (idx1 < 0 || idx1 >= positions.Count)
+                                throw new InvalidDataException($"glTF index {idx1} out of range [0, {positions.Count})");
+                            int idx2 = (int)indices[i + 2];
+                            if (idx2 < 0 || idx2 >= positions.Count)
+                                throw new InvalidDataException($"glTF index {idx2} out of range [0, {positions.Count})");
+
+                            var v0 = indexToVertex[idx0];
+                            var v1 = indexToVertex[idx1];
+                            var v2 = indexToVertex[idx2];
 
                             if (v0 == v1 || v1 == v2 || v0 == v2)
                                 continue;
 
                             mesh.AddFace(v0, v1, v2);
 
-                            if (texCoords != null && (int)indices[i] < texCoords.Count)
-                                faceUVs.Add(texCoords[(int)indices[i]]);
+                            if (texCoords != null && idx0 < texCoords.Count)
+                                faceUVs.Add(texCoords[idx0]);
                             else
                                 faceUVs.Add(null);
                         }
@@ -182,12 +220,22 @@ public static class GltfImporter
             var tex = channel.Value.Texture;
             if (tex?.PrimaryImage?.Content.Content.IsEmpty == false)
             {
-                result.TextureData = tex.PrimaryImage.Content.Content.ToArray();
+                const int MaxTextureBytes = 50 * 1024 * 1024;
+                var texData = tex.PrimaryImage.Content.Content.ToArray();
+                if (texData.Length > MaxTextureBytes)
+                    texData = null; // skip oversized textures
+                result.TextureData = texData;
                 break;
             }
         }
 
         return result;
+        }
+        catch (InvalidDataException) { throw; }
+        catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or IndexOutOfRangeException or ArgumentOutOfRangeException or IOException or FormatException)
+        {
+            throw new InvalidDataException("Failed to load glTF file", ex);
+        }
     }
 
     /// <summary>
@@ -309,13 +357,15 @@ public static class GltfImporter
         return armature;
     }
 
-    private static IEnumerable<Node> FlattenNodes(IEnumerable<Node> nodes)
+    private static IEnumerable<Node> FlattenNodes(IEnumerable<Node> roots)
     {
-        foreach (var node in nodes)
+        var stack = new Stack<Node>(roots.Reverse());
+        while (stack.Count > 0)
         {
+            var node = stack.Pop();
             yield return node;
-            foreach (var child in FlattenNodes(node.VisualChildren))
-                yield return child;
+            foreach (var child in node.VisualChildren.Reverse())
+                stack.Push(child);
         }
     }
 }

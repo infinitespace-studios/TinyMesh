@@ -9,6 +9,20 @@ namespace TinyMesh.UI.Panels;
 /// </summary>
 public static class StatusBar
 {
+    // Cached per-frame strings
+    private static EditorMode _lastMode;
+    private static string _cachedModeName = "";
+    private static EditMode _lastEditMode;
+    private static string _cachedEditModeName = "";
+    private static int _lastVertexCount = -1;
+    private static string _cachedVertexCount = "";
+    private static int _lastFaceCount = -1;
+    private static string _cachedFaceCount = "";
+    private static int _lastEdgeCount = -1;
+    private static string _cachedEdgeCount = "";
+    private static int _lastFpsRounded = -1;
+    private static string _cachedFpsText = "";
+
     public static void Render(EditorState editorState, float fps)
     {
         var viewport = ImGui.GetMainViewport();
@@ -26,20 +40,29 @@ public static class StatusBar
         // Mode
         ImGui.TextColored(Theme.TextMuted, "Mode:");
         ImGui.SameLine();
-        string modeName = editorState.CurrentMode switch
+        if (editorState.CurrentMode != _lastMode)
         {
-            EditorMode.WeightPaint => "Weight Paint",
-            EditorMode.Animate => "Animate",
-            _ => editorState.CurrentMode.ToString()
-        };
-        ImGui.TextColored(Theme.TextSecondary, modeName);
+            _lastMode = editorState.CurrentMode;
+            _cachedModeName = editorState.CurrentMode switch
+            {
+                EditorMode.WeightPaint => "Weight Paint",
+                EditorMode.Animate => "Animate",
+                _ => editorState.CurrentMode.ToString()
+            };
+        }
+        ImGui.TextColored(Theme.TextSecondary, _cachedModeName);
         ImGui.SameLine();
 
         if (editorState.CurrentMode == EditorMode.Edit)
         {
             ImGui.TextColored(Theme.TextMuted, "|");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.TextSecondary, editorState.CurrentEditMode.ToString());
+            if (editorState.CurrentEditMode != _lastEditMode)
+            {
+                _lastEditMode = editorState.CurrentEditMode;
+                _cachedEditModeName = editorState.CurrentEditMode.ToString();
+            }
+            ImGui.TextColored(Theme.TextSecondary, _cachedEditModeName);
             ImGui.SameLine();
         }
 
@@ -53,28 +76,36 @@ public static class StatusBar
         var active = editorState.Scene.ActiveObject;
         if (active?.Mesh != null)
         {
+            int vertCount = active.Mesh.Vertices.Count;
+            int faceCount = active.Mesh.Faces.Count;
+            int edgeCount = active.Mesh.EdgeCount;
+            if (vertCount != _lastVertexCount) { _lastVertexCount = vertCount; _cachedVertexCount = vertCount.ToString(); }
+            if (faceCount != _lastFaceCount) { _lastFaceCount = faceCount; _cachedFaceCount = faceCount.ToString(); }
+            if (edgeCount != _lastEdgeCount) { _lastEdgeCount = edgeCount; _cachedEdgeCount = edgeCount.ToString(); }
+
             ImGui.TextColored(Theme.TextMuted, "|  V:");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.TextSecondary, active.Mesh.Vertices.Count.ToString());
+            ImGui.TextColored(Theme.TextSecondary, _cachedVertexCount);
             ImGui.SameLine();
             ImGui.TextColored(Theme.TextMuted, "F:");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.TextSecondary, active.Mesh.Faces.Count.ToString());
+            ImGui.TextColored(Theme.TextSecondary, _cachedFaceCount);
             ImGui.SameLine();
             ImGui.TextColored(Theme.TextMuted, "E:");
             ImGui.SameLine();
-            ImGui.TextColored(Theme.TextSecondary, active.Mesh.EdgeCount.ToString());
+            ImGui.TextColored(Theme.TextSecondary, _cachedEdgeCount);
             ImGui.SameLine();
         }
 
         // FPS on right side
-        string fpsText = $"FPS: {fps:F0}";
-        float fpsWidth = ImGui.CalcTextSize(fpsText).X;
+        int fpsRounded = (int)(fps + 0.5f);
+        if (fpsRounded != _lastFpsRounded) { _lastFpsRounded = fpsRounded; _cachedFpsText = $"FPS: {fps:F0}"; }
+        float fpsWidth = ImGui.CalcTextSize(_cachedFpsText).X;
         float availableWidth = ImGui.GetContentRegionAvail().X;
         if (availableWidth > fpsWidth)
         {
             ImGui.SameLine(ImGui.GetWindowWidth() - fpsWidth - 10);
-            ImGui.TextColored(Theme.TextMuted, fpsText);
+            ImGui.TextColored(Theme.TextMuted, _cachedFpsText);
         }
 
         ImGui.End();

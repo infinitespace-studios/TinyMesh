@@ -14,6 +14,12 @@ public class SelectionRenderer : IDisposable
     private readonly GraphicsDevice _graphicsDevice;
     private BasicEffect _effect;
 
+    private readonly List<VertexPositionColor> _vertices = new();
+    private readonly List<short> _indices = new();
+    private readonly HashSet<(int, int)> _visited = new();
+    private VertexPositionColor[] _vertexArray = Array.Empty<VertexPositionColor>();
+    private short[] _indexArray = Array.Empty<short>();
+
     private static readonly RasterizerState NoCullRasterizer = new()
     {
         CullMode = CullMode.None,
@@ -85,7 +91,7 @@ public class SelectionRenderer : IDisposable
 
     private void DrawAllVertexDots(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh)
     {
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
         var unselectedColor = new Color(0.6f, 0.65f, 0.8f, 0.85f);
         var selectedColor = new Color(Theme.SelectVertex.X, Theme.SelectVertex.Y, Theme.SelectVertex.Z, Theme.SelectVertex.W);
 
@@ -102,41 +108,39 @@ public class SelectionRenderer : IDisposable
             var r = right * dotSize;
             var u = up * dotSize;
 
-            vertices.Add(new VertexPositionColor(p - r - u, color));
-            vertices.Add(new VertexPositionColor(p + r - u, color));
-            vertices.Add(new VertexPositionColor(p + r + u, color));
+            _vertices.Add(new VertexPositionColor(p - r - u, color));
+            _vertices.Add(new VertexPositionColor(p + r - u, color));
+            _vertices.Add(new VertexPositionColor(p + r + u, color));
 
-            vertices.Add(new VertexPositionColor(p - r - u, color));
-            vertices.Add(new VertexPositionColor(p + r + u, color));
-            vertices.Add(new VertexPositionColor(p - r + u, color));
+            _vertices.Add(new VertexPositionColor(p - r - u, color));
+            _vertices.Add(new VertexPositionColor(p + r + u, color));
+            _vertices.Add(new VertexPositionColor(p - r + u, color));
         }
 
-        if (vertices.Count < 3) return;
+        if (_vertices.Count < 3) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = NoCullRasterizer;
         gd.BlendState = BlendState.AlphaBlend;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.TriangleList, 0, vertices.Count / 3);
+            gd.DrawUserPrimitives(PrimitiveType.TriangleList, _vertexArray, 0, _vertices.Count / 3);
         }
 
-        vb.Dispose();
         gd.BlendState = BlendState.Opaque;
     }
 
     private void DrawAllEdgeHighlights(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)
     {
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
+        _visited.Clear();
         var unselectedColor = new Color(0.55f, 0.6f, 0.8f, 0.85f);
         var selectedColor = new Color(Theme.SelectEdge.X, Theme.SelectEdge.Y, Theme.SelectEdge.Z, Theme.SelectEdge.W);
-        var visited = new HashSet<(int, int)>();
 
         foreach (var he in mesh.HalfEdges)
         {
@@ -145,40 +149,38 @@ public class SelectionRenderer : IDisposable
 
             int a = System.Math.Min(he.Origin.Id, dest.Id);
             int b = System.Math.Max(he.Origin.Id, dest.Id);
-            if (!visited.Add((a, b))) continue;
+            if (!_visited.Add((a, b))) continue;
 
             var color = selection.SelectedEdgeIds.Contains(he.Id) ? selectedColor : unselectedColor;
-            vertices.Add(new VertexPositionColor(he.Origin.Position, color));
-            vertices.Add(new VertexPositionColor(dest.Position, color));
+            _vertices.Add(new VertexPositionColor(he.Origin.Position, color));
+            _vertices.Add(new VertexPositionColor(dest.Position, color));
         }
 
-        if (vertices.Count < 2) return;
+        if (_vertices.Count < 2) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = WireRasterizer;
         gd.BlendState = BlendState.AlphaBlend;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, _vertices.Count / 2);
         }
 
-        vb.Dispose();
         gd.BlendState = BlendState.Opaque;
     }
 
     private void DrawAllFaceOverlay(GraphicsDevice gd, SelectionManager selection, HalfEdgeMesh mesh)
     {
         // Draw wireframe edges colored by face selection — no full-face tint
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
+        _visited.Clear();
         var unselColor = new Color(0.45f, 0.5f, 0.7f, 0.5f);
         var selColor = new Color(Theme.SelectFace.X, Theme.SelectFace.Y, Theme.SelectFace.Z, 0.9f);
-        var visited = new HashSet<(int, int)>();
 
         foreach (var he in mesh.HalfEdges)
         {
@@ -187,33 +189,31 @@ public class SelectionRenderer : IDisposable
 
             int a = System.Math.Min(he.Origin.Id, dest.Id);
             int b = System.Math.Max(he.Origin.Id, dest.Id);
-            if (!visited.Add((a, b))) continue;
+            if (!_visited.Add((a, b))) continue;
 
             bool adjSelected = (he.Face != null && selection.SelectedFaceIds.Contains(he.Face.Id))
                 || (he.Twin?.Face != null && selection.SelectedFaceIds.Contains(he.Twin.Face.Id));
             var color = adjSelected ? selColor : unselColor;
 
-            vertices.Add(new VertexPositionColor(he.Origin.Position, color));
-            vertices.Add(new VertexPositionColor(dest.Position, color));
+            _vertices.Add(new VertexPositionColor(he.Origin.Position, color));
+            _vertices.Add(new VertexPositionColor(dest.Position, color));
         }
 
-        if (vertices.Count < 2) return;
+        if (_vertices.Count < 2) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = WireRasterizer;
         gd.BlendState = BlendState.AlphaBlend;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, _vertices.Count / 2);
         }
 
-        vb.Dispose();
         gd.BlendState = BlendState.Opaque;
     }
 
@@ -221,59 +221,45 @@ public class SelectionRenderer : IDisposable
     {
         if (selection.SelectedFaceIds.Count == 0) return;
 
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
+        _indices.Clear();
         var selColor = new Color(Theme.SelectFace.X, Theme.SelectFace.Y, Theme.SelectFace.Z, Theme.SelectFace.W);
 
         foreach (var face in selection.GetSelectedFaces(mesh))
         {
-            var verts = face.GetVertices().ToList();
-            if (verts.Count < 3) continue;
-
-            int baseIdx = vertices.Count;
-            foreach (var v in verts)
-                vertices.Add(new VertexPositionColor(v.Position, selColor));
-        }
-
-        if (vertices.Count < 3) return;
-
-        // Build triangle indices via fan triangulation
-        var indices = new List<short>();
-        int offset = 0;
-        foreach (var face in selection.GetSelectedFaces(mesh))
-        {
             int count = face.VertexCount;
             if (count < 3) continue;
+
+            int offset = _vertices.Count;
+            foreach (var v in face.GetVertices())
+                _vertices.Add(new VertexPositionColor(v.Position, selColor));
+
             for (int i = 1; i < count - 1; i++)
             {
-                indices.Add((short)offset);
-                indices.Add((short)(offset + i));
-                indices.Add((short)(offset + i + 1));
+                _indices.Add((short)offset);
+                _indices.Add((short)(offset + i));
+                _indices.Add((short)(offset + i + 1));
             }
-            offset += count;
         }
 
-        if (indices.Count == 0) return;
+        if (_vertices.Count < 3 || _indices.Count == 0) return;
 
         gd.DepthStencilState = DepthStencilState.DepthRead;
         gd.RasterizerState = NoCullRasterizer;
         gd.BlendState = BlendState.AlphaBlend;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        var ib = new IndexBuffer(gd, typeof(short), indices.Count, BufferUsage.WriteOnly);
-        ib.SetData(indices.ToArray());
-
-        gd.SetVertexBuffer(vb);
-        gd.Indices = ib;
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
+        EnsureArraySize(ref _indexArray, _indices.Count);
+        _indices.CopyTo(_indexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, indices.Count / 3);
+            gd.DrawUserIndexedPrimitives(PrimitiveType.TriangleList,
+                _vertexArray, 0, _vertices.Count,
+                _indexArray, 0, _indices.Count / 3);
         }
-
-        vb.Dispose();
-        ib.Dispose();
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.BlendState = BlendState.Opaque;
@@ -283,7 +269,7 @@ public class SelectionRenderer : IDisposable
     {
         if (selection.SelectedEdgeIds.Count == 0) return;
 
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
         var edgeColor = new Color(Theme.SelectEdge.X, Theme.SelectEdge.Y, Theme.SelectEdge.Z, Theme.SelectEdge.W);
 
         foreach (var he in selection.GetSelectedEdges(mesh))
@@ -291,34 +277,31 @@ public class SelectionRenderer : IDisposable
             var dest = he.Destination;
             if (dest == null) continue;
 
-            vertices.Add(new VertexPositionColor(he.Origin.Position, edgeColor));
-            vertices.Add(new VertexPositionColor(dest.Position, edgeColor));
+            _vertices.Add(new VertexPositionColor(he.Origin.Position, edgeColor));
+            _vertices.Add(new VertexPositionColor(dest.Position, edgeColor));
         }
 
-        if (vertices.Count < 2) return;
+        if (_vertices.Count < 2) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = WireRasterizer;
         gd.BlendState = BlendState.Opaque;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, _vertices.Count / 2);
         }
-
-        vb.Dispose();
     }
 
     private void DrawSelectedVertices(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh)
     {
         if (selection.SelectedVertexIds.Count == 0) return;
 
-        var vertices = new List<VertexPositionColor>();
+        _vertices.Clear();
         var vertColor = new Color(Theme.SelectVertex.X, Theme.SelectVertex.Y, Theme.SelectVertex.Z, Theme.SelectVertex.W);
 
         float dotSize = 0.03f * MathHelper.Clamp(camera.Distance * 0.1f, 0.5f, 3.0f);
@@ -335,32 +318,29 @@ public class SelectionRenderer : IDisposable
             var r = right * dotSize;
             var u = up * dotSize;
 
-            vertices.Add(new VertexPositionColor(p - r - u, vertColor));
-            vertices.Add(new VertexPositionColor(p + r - u, vertColor));
-            vertices.Add(new VertexPositionColor(p + r + u, vertColor));
+            _vertices.Add(new VertexPositionColor(p - r - u, vertColor));
+            _vertices.Add(new VertexPositionColor(p + r - u, vertColor));
+            _vertices.Add(new VertexPositionColor(p + r + u, vertColor));
 
-            vertices.Add(new VertexPositionColor(p - r - u, vertColor));
-            vertices.Add(new VertexPositionColor(p + r + u, vertColor));
-            vertices.Add(new VertexPositionColor(p - r + u, vertColor));
+            _vertices.Add(new VertexPositionColor(p - r - u, vertColor));
+            _vertices.Add(new VertexPositionColor(p + r + u, vertColor));
+            _vertices.Add(new VertexPositionColor(p - r + u, vertColor));
         }
 
-        if (vertices.Count < 3) return;
+        if (_vertices.Count < 3) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = NoCullRasterizer;
         gd.BlendState = BlendState.Opaque;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.TriangleList, 0, vertices.Count / 3);
+            gd.DrawUserPrimitives(PrimitiveType.TriangleList, _vertexArray, 0, _vertices.Count / 3);
         }
-
-        vb.Dispose();
     }
 
     /// <summary>
@@ -374,39 +354,41 @@ public class SelectionRenderer : IDisposable
         _effect.View = camera.View;
         _effect.Projection = camera.Projection;
 
+        _vertices.Clear();
         var color = new Color(1.0f, 0.9f, 0.1f, 1.0f); // bright yellow
-        var vertices = new List<VertexPositionColor>();
 
         for (int i = 0; i < loopPoints.Count - 1; i++)
         {
-            vertices.Add(new VertexPositionColor(loopPoints[i], color));
-            vertices.Add(new VertexPositionColor(loopPoints[i + 1], color));
+            _vertices.Add(new VertexPositionColor(loopPoints[i], color));
+            _vertices.Add(new VertexPositionColor(loopPoints[i + 1], color));
         }
 
         // Close the loop if it has enough points
         if (loopPoints.Count > 2)
         {
-            vertices.Add(new VertexPositionColor(loopPoints[^1], color));
-            vertices.Add(new VertexPositionColor(loopPoints[0], color));
+            _vertices.Add(new VertexPositionColor(loopPoints[^1], color));
+            _vertices.Add(new VertexPositionColor(loopPoints[0], color));
         }
 
-        if (vertices.Count < 2) return;
+        if (_vertices.Count < 2) return;
 
         gd.DepthStencilState = DepthStencilState.Default;
         gd.RasterizerState = WireRasterizer;
         gd.BlendState = BlendState.Opaque;
 
-        var vb = new VertexBuffer(gd, typeof(VertexPositionColor), vertices.Count, BufferUsage.WriteOnly);
-        vb.SetData(vertices.ToArray());
-        gd.SetVertexBuffer(vb);
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawPrimitives(PrimitiveType.LineList, 0, vertices.Count / 2);
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, _vertices.Count / 2);
         }
+    }
 
-        vb.Dispose();
+    private void EnsureArraySize<T>(ref T[] array, int needed)
+    {
+        if (array.Length < needed) array = new T[needed];
     }
 
     public void Dispose()

@@ -57,6 +57,8 @@ public class MoveTool : ITool
         // Confirm with left click
         if (input.IsMouseButtonPressed(MouseButton.Left))
         {
+            mesh.RecalculateNormals();
+            OnMeshModified?.Invoke();
             IsTransforming = false;
             _originalPositions.Clear();
             _axisConstraint = null;
@@ -87,12 +89,21 @@ public class MoveTool : ITool
                 movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
             }
 
-            foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
+            var affectedVertices = SelectionHelper.GetAffectedVertices(selection, mesh);
+            foreach (var vertex in affectedVertices)
             {
                 vertex.Position += movement;
             }
 
-            mesh.RecalculateNormals();
+            var affectedFaces = new HashSet<Face>();
+            foreach (var vertex in affectedVertices)
+            {
+                foreach (var face in mesh.GetVertexFaces(vertex))
+                    affectedFaces.Add(face);
+            }
+            if (affectedFaces.Count > 0)
+                mesh.RecalculateNormalsForFaces(affectedFaces);
+
             OnMeshModified?.Invoke();
         }
     }

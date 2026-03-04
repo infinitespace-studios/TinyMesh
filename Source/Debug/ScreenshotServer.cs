@@ -33,6 +33,9 @@ public class DebugServer : IDisposable
     private readonly object _screenshotLock = new();
     private int _screenshotCounter;
 
+    // Auth token for bearer authentication
+    private readonly string _authToken = Guid.NewGuid().ToString("N");
+
     // Command queue — filled by HTTP thread, drained by game thread
     private readonly ConcurrentQueue<PendingCommand> _commandQueue = new();
 
@@ -54,6 +57,7 @@ public class DebugServer : IDisposable
         _listenerThread = new Thread(ListenLoop) { IsBackground = true, Name = "DebugServer" };
         _listenerThread.Start();
         Console.WriteLine($"[DebugServer] Listening on http://localhost:{_port}/");
+        Console.WriteLine($"[DebugServer] Auth token: {_authToken}");
         Console.WriteLine($"[DebugServer]   GET  /screenshot  — capture PNG");
         Console.WriteLine($"[DebugServer]   POST /command     — execute command");
         Console.WriteLine($"[DebugServer]   GET  /status      — editor state JSON");
@@ -70,11 +74,24 @@ public class DebugServer : IDisposable
                 var path = context.Request.Url?.AbsolutePath ?? "";
                 var method = context.Request.HttpMethod;
 
+                // S2: Bearer token authentication
+                var authHeader = context.Request.Headers["Authorization"];
+                if (authHeader != $"Bearer {_authToken}")
+                {
+                    SendJsonResponse(context, 401, new { error = "Unauthorized" });
+                    continue;
+                }
+
                 switch (path)
                 {
                     case "/screenshot" when method == "GET":
                         lock (_screenshotLock)
                         {
+                            if (_pendingScreenshotContext != null)
+                            {
+                                SendJsonResponse(context, 429, new { error = "Screenshot already pending" });
+                                break;
+                            }
                             _pendingScreenshotContext = context;
                             _screenshotRequested = true;
                         }
@@ -86,6 +103,11 @@ public class DebugServer : IDisposable
 
                     case "/status" when method == "GET":
                         // Status is filled on game thread, queue it like a command
+                        if (_commandQueue.Count >= 100)
+                        {
+                            SendJsonResponse(context, 429, new { error = "Too many pending commands" });
+                            break;
+                        }
                         _commandQueue.Enqueue(new PendingCommand("__status", null, context));
                         break;
 
@@ -110,9 +132,18 @@ public class DebugServer : IDisposable
     {
         try
         {
+            const int MaxBodySize = 64 * 1024;
             using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
-            var body = reader.ReadToEnd();
-            var doc = JsonDocument.Parse(body);
+            var buffer = new char[MaxBodySize + 1];
+            int charsRead = reader.Read(buffer, 0, buffer.Length);
+            if (charsRead > MaxBodySize)
+            {
+                SendJsonResponse(context, 413, new { error = "Request body too large" });
+                return;
+            }
+            var body = new string(buffer, 0, charsRead);
+
+            using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
 
             var command = root.GetProperty("command").GetString() ?? "";
@@ -124,11 +155,17 @@ public class DebugServer : IDisposable
                     args[prop.Name] = prop.Value.Clone();
             }
 
+            if (_commandQueue.Count >= 100)
+            {
+                SendJsonResponse(context, 429, new { error = "Too many pending commands" });
+                return;
+            }
             _commandQueue.Enqueue(new PendingCommand(command, args, context));
         }
         catch (Exception ex)
         {
-            SendJsonResponse(context, 400, new { error = "Invalid JSON", detail = ex.Message });
+            System.Diagnostics.Debug.WriteLine($"Debug server error: {ex}");
+            SendJsonResponse(context, 400, new { error = "Invalid request body" });
         }
     }
 

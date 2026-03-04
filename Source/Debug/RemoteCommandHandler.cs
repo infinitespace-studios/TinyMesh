@@ -91,7 +91,8 @@ public static class RemoteCommandHandler
         }
         catch (Exception ex)
         {
-            return new CommandResult { Success = false, Command = command, Message = ex.Message };
+            System.Diagnostics.Debug.WriteLine($"Debug server error: {ex}");
+            return new CommandResult { Success = false, Command = command, Message = "Internal error" };
         }
     }
 
@@ -470,7 +471,11 @@ public static class RemoteCommandHandler
     private static float GetFloatArg(Dictionary<string, JsonElement> args, string key, float defaultValue)
     {
         if (args != null && args.TryGetValue(key, out var el) && el.ValueKind == JsonValueKind.Number)
-            return el.GetSingle();
+        {
+            var val = el.GetSingle();
+            if (float.IsNaN(val) || float.IsInfinity(val)) return defaultValue;
+            return Math.Clamp(val, -10000f, 10000f);
+        }
         return defaultValue;
     }
 

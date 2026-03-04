@@ -76,20 +76,24 @@ namespace TinyMesh.Rendering
             var solidVertices = new List<VertexPositionNormalTexture>();
             var solidIndices = new List<short>();
 
+            var faceVerts = new List<Vertex>();
+
             foreach (var face in mesh.Faces)
             {
-                var verts = face.GetVertices().ToList();
-                if (verts.Count < 3) continue;
+                faceVerts.Clear();
+                foreach (var v in face.GetVertices())
+                    faceVerts.Add(v);
+                if (faceVerts.Count < 3) continue;
 
                 var normal = face.Normal;
                 var faceUV = mesh.GetFacePaletteUV(face);
                 int baseIndex = solidVertices.Count;
 
-                foreach (var v in verts)
+                foreach (var v in faceVerts)
                     solidVertices.Add(new VertexPositionNormalTexture(v.Position, normal, faceUV));
 
                 // Fan triangulation from first vertex
-                for (int i = 1; i < verts.Count - 1; i++)
+                for (int i = 1; i < faceVerts.Count - 1; i++)
                 {
                     solidIndices.Add((short)baseIndex);
                     solidIndices.Add((short)(baseIndex + i));
@@ -156,6 +160,14 @@ namespace TinyMesh.Rendering
 
         public void DrawScene(Scene scene, Camera camera)
         {
+            _flatShadingEffect.Parameters["View"]?.SetValue(camera.View);
+            _flatShadingEffect.Parameters["Projection"]?.SetValue(camera.Projection);
+            _flatShadingEffect.Parameters["LightDirection"]?.SetValue(new Vector3(0.4f, 0.7f, 0.5f));
+            _flatShadingEffect.Parameters["AmbientIntensity"]?.SetValue(0.25f);
+            _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(1, 1, 1, 1));
+            _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
+            _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+
             foreach (var obj in scene.GetVisibleObjects())
             {
                 if (obj.Mesh == null) continue;
@@ -176,13 +188,6 @@ namespace TinyMesh.Rendering
                     _graphicsDevice.Indices = buffers.SolidIB;
 
                     _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
-                    _flatShadingEffect.Parameters["View"]?.SetValue(camera.View);
-                    _flatShadingEffect.Parameters["Projection"]?.SetValue(camera.Projection);
-                    _flatShadingEffect.Parameters["LightDirection"]?.SetValue(new Vector3(0.4f, 0.7f, 0.5f));
-                    _flatShadingEffect.Parameters["AmbientIntensity"]?.SetValue(0.25f);
-                    _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(1, 1, 1, 1));
-                    _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
-                    _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
