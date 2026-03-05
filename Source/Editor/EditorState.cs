@@ -635,6 +635,10 @@ public class EditorState : IDisposable
         // Update active tool (tools check mouse internally)
         if (ActiveTool != null && ActiveTool != _selectTool)
             ActiveTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
+
+        // Auto-return to select tool when loop cut finishes (confirm or cancel)
+        if (ActiveTool == _loopCutTool && !_loopCutTool.IsPreview)
+            ActivateTool(_selectTool);
     }
 
     private HalfEdgeMesh GetActiveMesh()
