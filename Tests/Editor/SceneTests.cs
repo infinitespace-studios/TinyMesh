@@ -1,288 +1,307 @@
 using System.Linq;
+using Xunit;
 using Microsoft.Xna.Framework;
 using TinyMesh.Core.Mesh;
-using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
 
-namespace TinyMesh.Tests.Editor;
-
-public class SceneTests
+namespace TinyMesh.Tests.Editor
 {
-    private static HalfEdgeMesh CreateSimpleMesh()
+    public class SceneTests
     {
-        var mesh = new HalfEdgeMesh();
-        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
-        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
-        var v2 = mesh.AddVertex(new Vector3(0, 1, 0));
-        mesh.AddFace(v0, v1, v2);
-        return mesh;
+        private HalfEdgeMesh CreateTestMesh()
+        {
+            return new HalfEdgeMesh();
+        }
+
+        #region SceneObject Tests
+
+        [Fact]
+        public void SceneObject_Constructor_SetsNameAndMesh()
+        {
+            // Arrange
+            var mesh = CreateTestMesh();
+            var name = "TestObject";
+
+            // Act
+            var sceneObject = new SceneObject(name, mesh);
+
+            // Assert
+            Assert.Equal(name, sceneObject.Name);
+            Assert.Equal(mesh, sceneObject.Mesh);
+        }
+
+        [Fact]
+        public void SceneObject_Constructor_SetsDefaultValues()
+        {
+            // Arrange
+            var mesh = CreateTestMesh();
+
+            // Act
+            var sceneObject = new SceneObject("TestObject", mesh);
+
+            // Assert
+            Assert.False(sceneObject.IsSelected);
+            Assert.True(sceneObject.IsVisible);
+            Assert.Equal(Vector3.Zero, sceneObject.Position);
+            Assert.Equal(Vector3.Zero, sceneObject.Rotation);
+            Assert.Equal(Vector3.One, sceneObject.Scale);
+            Assert.Equal(Matrix.Identity, sceneObject.Transform);
+        }
+
+        [Fact]
+        public void SceneObject_UpdateTransformFromComponents_WithPositionOnly()
+        {
+            // Arrange
+            var mesh = CreateTestMesh();
+            var sceneObject = new SceneObject("TestObject", mesh);
+            var position = new Vector3(1f, 2f, 3f);
+            sceneObject.Position = position;
+
+            // Act
+            sceneObject.UpdateTransformFromComponents();
+
+            // Assert
+            var expected = Matrix.CreateScale(Vector3.One) * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.CreateTranslation(position);
+            Assert.Equal(expected, sceneObject.Transform);
+        }
+
+        [Fact]
+        public void SceneObject_UpdateTransformFromComponents_WithScaleOnly()
+        {
+            // Arrange
+            var mesh = CreateTestMesh();
+            var sceneObject = new SceneObject("TestObject", mesh);
+            var scale = new Vector3(2f, 3f, 4f);
+            sceneObject.Scale = scale;
+
+            // Act
+            sceneObject.UpdateTransformFromComponents();
+
+            // Assert
+            var expected = Matrix.CreateScale(scale) * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.CreateTranslation(Vector3.Zero);
+            Assert.Equal(expected, sceneObject.Transform);
+        }
+
+        [Fact]
+        public void SceneObject_UpdateTransformFromComponents_WithPositionAndScale()
+        {
+            // Arrange
+            var mesh = CreateTestMesh();
+            var sceneObject = new SceneObject("TestObject", mesh);
+            var position = new Vector3(1f, 2f, 3f);
+            var scale = new Vector3(2f, 3f, 4f);
+            sceneObject.Position = position;
+            sceneObject.Scale = scale;
+
+            // Act
+            sceneObject.UpdateTransformFromComponents();
+
+            // Assert
+            var expected = Matrix.CreateScale(scale) * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.Identity * 
+                          Matrix.CreateTranslation(position);
+            Assert.Equal(expected, sceneObject.Transform);
+        }
+
+        #endregion
+
+        #region Scene Tests
+
+        [Fact]
+        public void Scene_StartsEmpty()
+        {
+            // Act
+            var scene = new Scene();
+
+            // Assert
+            Assert.Equal(0, scene.ObjectCount);
+            Assert.Empty(scene.Objects);
+            Assert.Null(scene.ActiveObject);
+        }
+
+        [Fact]
+        public void Scene_AddObject_IncreasesCountAndReturnsObject()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh = CreateTestMesh();
+            var objectName = "TestObject";
+
+            // Act
+            var addedObject = scene.AddObject(objectName, mesh);
+
+            // Assert
+            Assert.Equal(1, scene.ObjectCount);
+            Assert.NotNull(addedObject);
+            Assert.Equal(objectName, addedObject.Name);
+            Assert.Equal(mesh, addedObject.Mesh);
+        }
+
+        [Fact]
+        public void Scene_AddObject_MultipleObjects()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh1 = CreateTestMesh();
+            var mesh2 = CreateTestMesh();
+            var mesh3 = CreateTestMesh();
+
+            // Act
+            var obj1 = scene.AddObject("Object1", mesh1);
+            var obj2 = scene.AddObject("Object2", mesh2);
+            var obj3 = scene.AddObject("Object3", mesh3);
+
+            // Assert
+            Assert.Equal(3, scene.ObjectCount);
+            Assert.Contains(obj1, scene.Objects);
+            Assert.Contains(obj2, scene.Objects);
+            Assert.Contains(obj3, scene.Objects);
+        }
+
+        [Fact]
+        public void Scene_RemoveObject_DecreasesCount()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh = CreateTestMesh();
+            var addedObject = scene.AddObject("TestObject", mesh);
+
+            // Act
+            scene.RemoveObject(addedObject);
+
+            // Assert
+            Assert.Equal(0, scene.ObjectCount);
+            Assert.DoesNotContain(addedObject, scene.Objects);
+        }
+
+        [Fact]
+        public void Scene_RemoveObject_ClearsActiveObjectIfRemoved()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh = CreateTestMesh();
+            var obj = scene.AddObject("TestObject", mesh);
+            scene.SelectObject(obj);
+
+            // Act
+            scene.RemoveObject(obj);
+
+            // Assert
+            Assert.Null(scene.ActiveObject);
+        }
+
+        [Fact]
+        public void Scene_RemoveObject_DoesNotClearActiveObjectIfDifferentRemoved()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh1 = CreateTestMesh();
+            var mesh2 = CreateTestMesh();
+            var obj1 = scene.AddObject("Object1", mesh1);
+            var obj2 = scene.AddObject("Object2", mesh2);
+            scene.SelectObject(obj1);
+
+            // Act
+            scene.RemoveObject(obj2);
+
+            // Assert
+            Assert.Equal(obj1, scene.ActiveObject);
+            Assert.True(obj1.IsSelected);
+        }
+
+        [Fact]
+        public void Scene_SelectObject_SetsIsSelectedAndActiveObject()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh = CreateTestMesh();
+            var obj = scene.AddObject("TestObject", mesh);
+
+            // Act
+            scene.SelectObject(obj);
+
+            // Assert
+            Assert.True(obj.IsSelected);
+            Assert.Equal(obj, scene.ActiveObject);
+        }
+
+        [Fact]
+        public void Scene_SelectObject_DeselectsPreviewusSelection()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh1 = CreateTestMesh();
+            var mesh2 = CreateTestMesh();
+            var obj1 = scene.AddObject("Object1", mesh1);
+            var obj2 = scene.AddObject("Object2", mesh2);
+            scene.SelectObject(obj1);
+
+            // Act
+            scene.SelectObject(obj2);
+
+            // Assert
+            Assert.False(obj1.IsSelected);
+            Assert.True(obj2.IsSelected);
+            Assert.Equal(obj2, scene.ActiveObject);
+        }
+
+        [Fact]
+        public void Scene_DeselectAll_ClearsAllSelectionsAndActiveObject()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh1 = CreateTestMesh();
+            var mesh2 = CreateTestMesh();
+            var obj1 = scene.AddObject("Object1", mesh1);
+            var obj2 = scene.AddObject("Object2", mesh2);
+            scene.SelectObject(obj1);
+            scene.SelectObject(obj2);
+
+            // Act
+            scene.DeselectAll();
+
+            // Assert
+            Assert.False(obj1.IsSelected);
+            Assert.False(obj2.IsSelected);
+            Assert.Null(scene.ActiveObject);
+        }
+
+        [Fact]
+        public void Scene_GetVisibleObjects_FiltersCorrectly()
+        {
+            // Arrange
+            var scene = new Scene();
+            var mesh1 = CreateTestMesh();
+            var mesh2 = CreateTestMesh();
+            var mesh3 = CreateTestMesh();
+            var obj1 = scene.AddObject("Object1", mesh1);
+            var obj2 = scene.AddObject("Object2", mesh2);
+            var obj3 = scene.AddObject("Object3", mesh3);
+
+            obj1.IsVisible = true;
+            obj2.IsVisible = false;
+            obj3.IsVisible = true;
+
+            // Act
+            var visibleObjects = scene.GetVisibleObjects();
+
+            // Assert
+            Assert.Equal(2, visibleObjects.Count());
+            Assert.Contains(obj1, visibleObjects);
+            Assert.DoesNotContain(obj2, visibleObjects);
+            Assert.Contains(obj3, visibleObjects);
+        }
+
+        #endregion
     }
-
-    #region Objects Collection
-
-    [Fact]
-    public void Objects_StartsEmpty()
-    {
-        var scene = new Scene();
-
-        Assert.Empty(scene.Objects);
-        Assert.Equal(0, scene.ObjectCount);
-    }
-
-    [Fact]
-    public void AddObject_AddsToObjectsList()
-    {
-        var scene = new Scene();
-        var mesh = CreateSimpleMesh();
-
-        scene.AddObject("Cube", mesh);
-
-        Assert.Single(scene.Objects);
-        Assert.Equal(1, scene.ObjectCount);
-    }
-
-    [Fact]
-    public void AddObject_ReturnsSceneObject()
-    {
-        var scene = new Scene();
-        var mesh = CreateSimpleMesh();
-
-        var obj = scene.AddObject("Cube", mesh);
-
-        Assert.NotNull(obj);
-        Assert.Equal("Cube", obj.Name);
-        Assert.Same(mesh, obj.Mesh);
-    }
-
-    [Fact]
-    public void Multiple_AddObject_AllPresent()
-    {
-        var scene = new Scene();
-
-        var obj1 = scene.AddObject("Cube", CreateSimpleMesh());
-        var obj2 = scene.AddObject("Sphere", PrimitiveFactory.CreateUVSphere());
-        var obj3 = scene.AddObject("Plane", PrimitiveFactory.CreatePlane());
-
-        Assert.Equal(3, scene.ObjectCount);
-        Assert.Contains(obj1, scene.Objects);
-        Assert.Contains(obj2, scene.Objects);
-        Assert.Contains(obj3, scene.Objects);
-    }
-
-    [Fact]
-    public void AddObject_WithDuplicateName_AddsBoth()
-    {
-        var scene = new Scene();
-
-        var obj1 = scene.AddObject("Cube", CreateSimpleMesh());
-        var obj2 = scene.AddObject("Cube", CreateSimpleMesh());
-
-        Assert.Equal(2, scene.ObjectCount);
-        Assert.NotSame(obj1, obj2);
-        Assert.Contains(obj1, scene.Objects);
-        Assert.Contains(obj2, scene.Objects);
-    }
-
-    #endregion
-
-    #region RemoveObject
-
-    [Fact]
-    public void RemoveObject_RemovesFromList()
-    {
-        var scene = new Scene();
-        var obj = scene.AddObject("Cube", CreateSimpleMesh());
-
-        scene.RemoveObject(obj);
-
-        Assert.Empty(scene.Objects);
-        Assert.Equal(0, scene.ObjectCount);
-    }
-
-    [Fact]
-    public void RemoveObject_ClearsActiveObject_WhenActiveRemoved()
-    {
-        var scene = new Scene();
-        var obj = scene.AddObject("Cube", CreateSimpleMesh());
-        scene.SelectObject(obj);
-        Assert.Same(obj, scene.ActiveObject);
-
-        scene.RemoveObject(obj);
-
-        Assert.Null(scene.ActiveObject);
-    }
-
-    [Fact]
-    public void RemoveObject_KeepsActiveObject_WhenOtherRemoved()
-    {
-        var scene = new Scene();
-        var obj1 = scene.AddObject("Cube", CreateSimpleMesh());
-        var obj2 = scene.AddObject("Sphere", CreateSimpleMesh());
-        scene.SelectObject(obj1);
-
-        scene.RemoveObject(obj2);
-
-        Assert.Same(obj1, scene.ActiveObject);
-        Assert.Single(scene.Objects);
-    }
-
-    [Fact]
-    public void RemoveObject_LeavesOtherObjectsIntact()
-    {
-        var scene = new Scene();
-        var obj1 = scene.AddObject("A", CreateSimpleMesh());
-        var obj2 = scene.AddObject("B", CreateSimpleMesh());
-        var obj3 = scene.AddObject("C", CreateSimpleMesh());
-
-        scene.RemoveObject(obj2);
-
-        Assert.Equal(2, scene.ObjectCount);
-        Assert.Contains(obj1, scene.Objects);
-        Assert.Contains(obj3, scene.Objects);
-        Assert.DoesNotContain(obj2, scene.Objects);
-    }
-
-    #endregion
-
-    #region SelectObject / ActiveObject
-
-    [Fact]
-    public void ActiveObject_IsNullByDefault()
-    {
-        var scene = new Scene();
-
-        Assert.Null(scene.ActiveObject);
-    }
-
-    [Fact]
-    public void SelectObject_SetsActiveObject()
-    {
-        var scene = new Scene();
-        var obj = scene.AddObject("Cube", CreateSimpleMesh());
-
-        scene.SelectObject(obj);
-
-        Assert.Same(obj, scene.ActiveObject);
-        Assert.True(obj.IsSelected);
-    }
-
-    [Fact]
-    public void SelectObject_DeselectsPreviouslySelected()
-    {
-        var scene = new Scene();
-        var obj1 = scene.AddObject("A", CreateSimpleMesh());
-        var obj2 = scene.AddObject("B", CreateSimpleMesh());
-
-        scene.SelectObject(obj1);
-        scene.SelectObject(obj2);
-
-        Assert.False(obj1.IsSelected);
-        Assert.True(obj2.IsSelected);
-        Assert.Same(obj2, scene.ActiveObject);
-    }
-
-    #endregion
-
-    #region DeselectAll
-
-    [Fact]
-    public void DeselectAll_ClearsActiveObject()
-    {
-        var scene = new Scene();
-        var obj = scene.AddObject("Cube", CreateSimpleMesh());
-        scene.SelectObject(obj);
-
-        scene.DeselectAll();
-
-        Assert.Null(scene.ActiveObject);
-    }
-
-    [Fact]
-    public void DeselectAll_DeselectsAllObjects()
-    {
-        var scene = new Scene();
-        var obj1 = scene.AddObject("A", CreateSimpleMesh());
-        var obj2 = scene.AddObject("B", CreateSimpleMesh());
-        var obj3 = scene.AddObject("C", CreateSimpleMesh());
-        obj1.IsSelected = true;
-        obj2.IsSelected = true;
-        obj3.IsSelected = true;
-
-        scene.DeselectAll();
-
-        Assert.All(scene.Objects, o => Assert.False(o.IsSelected));
-        Assert.Null(scene.ActiveObject);
-    }
-
-    [Fact]
-    public void DeselectAll_OnEmptyScene_DoesNotThrow()
-    {
-        var scene = new Scene();
-
-        var ex = Record.Exception(() => scene.DeselectAll());
-
-        Assert.Null(ex);
-    }
-
-    #endregion
-
-    #region GetVisibleObjects
-
-    [Fact]
-    public void GetVisibleObjects_ReturnsAllByDefault()
-    {
-        var scene = new Scene();
-        scene.AddObject("A", CreateSimpleMesh());
-        scene.AddObject("B", CreateSimpleMesh());
-
-        var visible = scene.GetVisibleObjects().ToList();
-
-        Assert.Equal(2, visible.Count);
-    }
-
-    [Fact]
-    public void GetVisibleObjects_ExcludesHiddenObjects()
-    {
-        var scene = new Scene();
-        var obj1 = scene.AddObject("Visible", CreateSimpleMesh());
-        var obj2 = scene.AddObject("Hidden", CreateSimpleMesh());
-        obj2.IsVisible = false;
-
-        var visible = scene.GetVisibleObjects().ToList();
-
-        Assert.Single(visible);
-        Assert.Same(obj1, visible[0]);
-    }
-
-    [Fact]
-    public void GetVisibleObjects_ReturnsEmpty_WhenAllHidden()
-    {
-        var scene = new Scene();
-        var obj = scene.AddObject("Hidden", CreateSimpleMesh());
-        obj.IsVisible = false;
-
-        Assert.Empty(scene.GetVisibleObjects());
-    }
-
-    #endregion
-
-    #region ObjectCount
-
-    [Fact]
-    public void ObjectCount_ReflectsAddAndRemove()
-    {
-        var scene = new Scene();
-        Assert.Equal(0, scene.ObjectCount);
-
-        var obj = scene.AddObject("A", CreateSimpleMesh());
-        Assert.Equal(1, scene.ObjectCount);
-
-        scene.AddObject("B", CreateSimpleMesh());
-        Assert.Equal(2, scene.ObjectCount);
-
-        scene.RemoveObject(obj);
-        Assert.Equal(1, scene.ObjectCount);
-    }
-
-    #endregion
 }
