@@ -23,6 +23,11 @@ namespace TinyMesh.Rendering
         /// </summary>
         public bool EnableWireframe { get; set; } = true;
 
+        /// <summary>
+        /// Controls how the mesh is rendered: Solid (default), Wireframe, or XRay.
+        /// </summary>
+        public MeshDisplayMode DisplayMode { get; set; } = MeshDisplayMode.Solid;
+
         /// <summary>Palette texture used for face color sampling.</summary>
         public Texture2D PaletteTexture { get; set; }
         private class MeshBuffers : IDisposable
@@ -164,9 +169,16 @@ namespace TinyMesh.Rendering
             _flatShadingEffect.Parameters["Projection"]?.SetValue(camera.Projection);
             _flatShadingEffect.Parameters["LightDirection"]?.SetValue(new Vector3(0.4f, 0.7f, 0.5f));
             _flatShadingEffect.Parameters["AmbientIntensity"]?.SetValue(0.25f);
-            _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(1, 1, 1, 1));
             _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
             _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
+
+            bool drawSolid = DisplayMode != MeshDisplayMode.Wireframe;
+            bool drawWire = EnableWireframe || DisplayMode == MeshDisplayMode.Wireframe;
+            bool isXRay = DisplayMode == MeshDisplayMode.XRay;
+
+            // Set TintColor alpha for X-Ray transparency
+            _flatShadingEffect.Parameters["TintColor"]?.SetValue(
+                isXRay ? new Vector4(1, 1, 1, 0.4f) : new Vector4(1, 1, 1, 1));
 
             foreach (var obj in scene.GetVisibleObjects())
             {
@@ -181,17 +193,26 @@ namespace TinyMesh.Rendering
                 if (buffers.IsDirty)
                     BuildBuffers(obj, buffers);
 
-                // Draw solid mesh
-                if (buffers.SolidTriangleCount > 0)
+                // Draw solid mesh (skipped in Wireframe mode)
+                if (drawSolid && buffers.SolidTriangleCount > 0)
                 {
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
                     _graphicsDevice.Indices = buffers.SolidIB;
 
                     _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
 
-                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-                    _graphicsDevice.BlendState = BlendState.Opaque;
+
+                    if (isXRay)
+                    {
+                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
+                        _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+                    }
+                    else
+                    {
+                        _graphicsDevice.BlendState = BlendState.Opaque;
+                        _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    }
 
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
                     {
@@ -200,8 +221,8 @@ namespace TinyMesh.Rendering
                     }
                 }
 
-                // Draw wireframe edges — selected objects use accent color
-                if (EnableWireframe && buffers.WireLineCount > 0)
+                // Draw wireframe edges — always drawn in Wireframe mode, otherwise respects EnableWireframe
+                if (drawWire && buffers.WireLineCount > 0)
                 {
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);
 

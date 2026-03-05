@@ -30,6 +30,13 @@ public enum EditorMode
     Animate
 }
 
+public enum MeshDisplayMode
+{
+    Solid,
+    Wireframe,
+    XRay
+}
+
 public enum EditMode
 {
     Vertex,
@@ -41,6 +48,7 @@ public class EditorState : IDisposable
 {
     public EditorMode CurrentMode { get; set; } = EditorMode.Object;
     public EditMode CurrentEditMode { get; set; } = EditMode.Vertex;
+    public MeshDisplayMode DisplayMode { get; set; } = MeshDisplayMode.Solid;
 
     /// <summary>
     /// Sets the edit mode, converting the current selection to match.
@@ -116,6 +124,9 @@ public class EditorState : IDisposable
     private Vector3 _objectScaleStart;
     private Vector2 _objectTransformMouseStart;
     private Vector3? _objectAxisConstraint;
+
+    // Display mode transition tracking
+    private EditorMode _previousMode = EditorMode.Object;
 
     private Game _game;
 
@@ -193,7 +204,7 @@ public class EditorState : IDisposable
 
     public void Update(GameTime gameTime)
     {
-        InputManager.Update();
+        InputManager.Update(gameTime);
 
         // Update viewport size from game window
         ViewportPanel.UpdateSize();
@@ -248,6 +259,33 @@ public class EditorState : IDisposable
                 if (CurrentMode == EditorMode.Object)
                     SelectionManager.DeselectAll();
             }
+
+            // Z (no modifiers): cycle display mode Solid → XRay → Wireframe → Solid
+            if (!ctrlHeld && !shiftHeld && InputManager.IsKeyPressed(Keys.Z)
+                && _objectTransformMode == ObjectTransformMode.None)
+            {
+                DisplayMode = DisplayMode switch
+                {
+                    MeshDisplayMode.Solid => MeshDisplayMode.XRay,
+                    MeshDisplayMode.XRay => MeshDisplayMode.Wireframe,
+                    MeshDisplayMode.Wireframe => MeshDisplayMode.Solid,
+                    _ => MeshDisplayMode.Solid
+                };
+            }
+        }
+
+        // Auto-switch display mode on editor mode transitions
+        if (CurrentMode != _previousMode)
+        {
+            bool enteringOverlay = CurrentMode is EditorMode.Pose or EditorMode.WeightPaint;
+            bool leavingOverlay = _previousMode is EditorMode.Pose or EditorMode.WeightPaint;
+
+            if (enteringOverlay && DisplayMode == MeshDisplayMode.Solid)
+                DisplayMode = MeshDisplayMode.XRay;
+            else if (leavingOverlay && !enteringOverlay && DisplayMode == MeshDisplayMode.XRay)
+                DisplayMode = MeshDisplayMode.Solid;
+
+            _previousMode = CurrentMode;
         }
 
         switch (CurrentMode)
@@ -616,6 +654,36 @@ public class EditorState : IDisposable
                     ActivateTool(_scaleTool);
                 else if (InputManager.IsKeyPressed(Keys.E))
                     ActivateTool(_extrudeTool);
+                else if (InputManager.IsKeyPressed(Keys.X) && activeMesh != null)
+                {
+                    if (CurrentEditMode == EditMode.Face)
+                    {
+                        var faces = SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                        if (faces.Count > 0)
+                        {
+                            CommandStack.Execute(new DeleteCommand(activeMesh, faces));
+                            MeshRenderer.MarkDirty(Scene.ActiveObject);
+                        }
+                    }
+                    else if (CurrentEditMode == EditMode.Edge)
+                    {
+                        var edges = SelectionManager.GetSelectedEdges(activeMesh).ToList();
+                        if (edges.Count > 0)
+                        {
+                            CommandStack.Execute(new DeleteCommand(activeMesh, edges, true));
+                            MeshRenderer.MarkDirty(Scene.ActiveObject);
+                        }
+                    }
+                    else if (CurrentEditMode == EditMode.Vertex)
+                    {
+                        var vertices = SelectionManager.GetSelectedVertices(activeMesh).ToList();
+                        if (vertices.Count > 0)
+                        {
+                            CommandStack.Execute(new DeleteCommand(activeMesh, vertices, 0));
+                            MeshRenderer.MarkDirty(Scene.ActiveObject);
+                        }
+                    }
+                }
             }
         }
 
@@ -651,6 +719,7 @@ public class EditorState : IDisposable
 
         ViewportPanel.Begin(gd);
         GridRenderer.Draw(Camera);
+        MeshRenderer.DisplayMode = DisplayMode;
         MeshRenderer.DrawScene(Scene, Camera);
 
         // Draw selection highlights in edit mode
