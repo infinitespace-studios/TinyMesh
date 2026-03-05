@@ -29,6 +29,8 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="MonoGame.ImGuiNet" Version="*" />
+    <PackageReference Include="SharpGLTF.Toolkit" Version="1.0.6" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,6 +39,21 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Source\TinyMesh.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Explicit reference needed: MonoGame.ImGuiNet NuGet package has DLL at root instead of lib/ -->
+    <Reference Include="Monogame.ImGuiNet">
+      <HintPath>$(NuGetPackageRoot)/monogame.imguinet/1.0.5/Monogame.ImGuiNet.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- <MonoGameContentReference Include="..\Content\Assets\Content.mgcb" /> -->
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="..\Content\Assets\Fonts\DejaVuSans.ttf" Link="Content\Fonts\DejaVuSans.ttf">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
 
   <Import Project="..\Content\BuildContent.targets" />

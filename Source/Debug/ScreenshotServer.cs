@@ -32,6 +32,7 @@ public class DebugServer : IDisposable
     private HttpListenerContext _pendingScreenshotContext;
     private readonly object _screenshotLock = new();
     private int _screenshotCounter;
+    private Texture2D _screenshotTexture;
 
     // Auth token for bearer authentication
     private readonly string _authToken = Guid.NewGuid().ToString("N");
@@ -233,11 +234,16 @@ public class DebugServer : IDisposable
                 var colorData = new Color[w * h];
                 _graphicsDevice.GetBackBufferData(colorData);
 
-                using var tex = new Texture2D(_graphicsDevice, w, h);
-                tex.SetData(colorData);
+                if (_screenshotTexture == null || _screenshotTexture.Width != w || _screenshotTexture.Height != h)
+                {
+                    _screenshotTexture?.Dispose();
+                    _screenshotTexture = new Texture2D(_graphicsDevice, w, h);
+                }
+
+                _screenshotTexture.SetData(colorData);
 
                 using var ms = new MemoryStream();
-                tex.SaveAsPng(ms, w, h);
+                _screenshotTexture.SaveAsPng(ms, w, h);
                 var pngBytes = ms.ToArray();
 
                 ctx.Response.ContentType = "image/png";
