@@ -59,7 +59,7 @@ public static class DockLayout
         ImGui.Begin("##DockHost", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus
             | ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoDocking
-            | ImGuiWindowFlags.NoSavedSettings);
+            | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoInputs);
         _dockspaceId = ImGui.GetID("MainDockspace");
         ImGui.DockSpace(_dockspaceId, Vector2.Zero, ImGuiDockNodeFlags.PassthruCentralNode);
         ImGui.End();
