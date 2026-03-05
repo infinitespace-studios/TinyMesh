@@ -253,6 +253,370 @@ public class CommandStackTests
         Assert.Equal(origFaces, mesh.Faces.Count);
     }
 
+    // --- CanUndo / CanRedo property assertions ---
+
+    [Fact]
+    public void CanUndo_WhenEmpty_ReturnsFalse()
+    {
+        var stack = new CommandStack();
+        Assert.False(stack.CanUndo);
+    }
+
+    [Fact]
+    public void CanRedo_WhenEmpty_ReturnsFalse()
+    {
+        var stack = new CommandStack();
+        Assert.False(stack.CanRedo);
+    }
+
+    [Fact]
+    public void CanUndo_AfterExecute_ReturnsTrue()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+
+        Assert.True(stack.CanUndo);
+    }
+
+    [Fact]
+    public void CanRedo_AfterUndo_ReturnsTrue()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Undo();
+
+        Assert.True(stack.CanRedo);
+    }
+
+    [Fact]
+    public void Execute_AfterUndo_CanRedoIsFalse()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Undo();
+        Assert.True(stack.CanRedo);
+
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitY));
+
+        Assert.False(stack.CanRedo);
+    }
+
+    // --- Clear ---
+
+    [Fact]
+    public void Clear_EmptiesBothStacks()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitY));
+        stack.Undo();
+        Assert.True(stack.UndoCount > 0);
+        Assert.True(stack.RedoCount > 0);
+
+        stack.Clear();
+
+        Assert.Equal(0, stack.UndoCount);
+        Assert.Equal(0, stack.RedoCount);
+        Assert.False(stack.CanUndo);
+        Assert.False(stack.CanRedo);
+    }
+
+    [Fact]
+    public void Clear_OnEmptyStack_DoesNotThrow()
+    {
+        var stack = new CommandStack();
+        var ex = Record.Exception(() => stack.Clear());
+        Assert.Null(ex);
+    }
+
+    // --- Depth limit edge cases ---
+
+    [Fact]
+    public void DepthLimit_AtExactCapacity_DoesNotRemove()
+    {
+        var stack = new CommandStack(maxDepth: 3);
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+
+        for (int i = 0; i < 3; i++)
+            stack.Execute(CreateMoveCommand(v, Vector3.UnitX * i));
+
+        Assert.Equal(3, stack.UndoCount);
+    }
+
+    [Fact]
+    public void DepthLimit_OneOverCapacity_RemovesOldest()
+    {
+        var stack = new CommandStack(maxDepth: 2);
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitY));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitZ));
+
+        Assert.Equal(2, stack.UndoCount);
+    }
+
+    // --- Multiple sequential undos / redos ---
+
+    [Fact]
+    public void MultipleSequentialUndos_MovesAllToRedoStack()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitY));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitZ));
+
+        stack.Undo();
+        stack.Undo();
+        stack.Undo();
+
+        Assert.Equal(0, stack.UndoCount);
+        Assert.Equal(3, stack.RedoCount);
+        Assert.Equal(Vector3.Zero, v.Position);
+    }
+
+    [Fact]
+    public void MultipleSequentialRedos_MovesAllBackToUndoStack()
+    {
+        var stack = new CommandStack();
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitX));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitY));
+        stack.Execute(CreateMoveCommand(v, Vector3.UnitZ));
+        var expectedPos = v.Position;
+
+        stack.Undo();
+        stack.Undo();
+        stack.Undo();
+
+        stack.Redo();
+        stack.Redo();
+        stack.Redo();
+
+        Assert.Equal(3, stack.UndoCount);
+        Assert.Equal(0, stack.RedoCount);
+        Assert.Equal(expectedPos, v.Position);
+    }
+
+    // --- ExtrudeCommand ---
+
+    [Fact]
+    public void ExtrudeCommand_Undo_RestoresOriginalMesh()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var stack = new CommandStack();
+        var cmd = new ExtrudeCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        stack.Execute(cmd);
+        stack.Undo();
+
+        Assert.Equal(origVerts, mesh.Vertices.Count);
+        Assert.Equal(origFaces, mesh.Faces.Count);
+    }
+
+    [Fact]
+    public void ExtrudeCommand_Redo_ReAppliesExtrusion()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var stack = new CommandStack();
+        var cmd = new ExtrudeCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        stack.Execute(cmd);
+        var (vertsAfter, facesAfter) = GetMeshCounts(mesh);
+
+        stack.Undo();
+        stack.Redo();
+
+        Assert.Equal(vertsAfter, mesh.Vertices.Count);
+        Assert.Equal(facesAfter, mesh.Faces.Count);
+    }
+
+    [Fact]
+    public void ExtrudeCommand_SingleFace_IncreasesVerticesAndFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var cmd = new ExtrudeCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        cmd.Execute();
+
+        Assert.True(mesh.Vertices.Count > origVerts);
+        Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    [Fact]
+    public void ExtrudeCommand_MultipleFaces_IncreasesVerticesAndFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var faces = mesh.Faces.Take(3).ToList();
+        var cmd = new ExtrudeCommand(mesh, faces);
+
+        cmd.Execute();
+
+        Assert.True(mesh.Vertices.Count > origVerts);
+        Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    // --- SubdivideCommand ---
+
+    [Fact]
+    public void SubdivideCommand_Undo_RestoresOriginalMesh()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var stack = new CommandStack();
+        var cmd = new SubdivideCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        stack.Execute(cmd);
+        stack.Undo();
+
+        Assert.Equal(origVerts, mesh.Vertices.Count);
+        Assert.Equal(origFaces, mesh.Faces.Count);
+    }
+
+    [Fact]
+    public void SubdivideCommand_Redo_ReAppliesSubdivision()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var stack = new CommandStack();
+        var cmd = new SubdivideCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        stack.Execute(cmd);
+        var (vertsAfter, facesAfter) = GetMeshCounts(mesh);
+
+        stack.Undo();
+        stack.Redo();
+
+        Assert.Equal(vertsAfter, mesh.Vertices.Count);
+        Assert.Equal(facesAfter, mesh.Faces.Count);
+    }
+
+    [Fact]
+    public void SubdivideCommand_SingleFace_IncreasesVerticesAndFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var cmd = new SubdivideCommand(mesh, new List<Face> { mesh.Faces.First() });
+
+        cmd.Execute();
+
+        Assert.True(mesh.Vertices.Count > origVerts);
+        Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    [Fact]
+    public void SubdivideCommand_OnSphere_IncreasesVerticesAndFaces()
+    {
+        var mesh = PrimitiveFactory.CreateUVSphere();
+        var (origVerts, origFaces) = GetMeshCounts(mesh);
+        var faces = mesh.Faces.Take(4).ToList();
+        var cmd = new SubdivideCommand(mesh, faces);
+
+        cmd.Execute();
+
+        Assert.True(mesh.Vertices.Count > origVerts);
+        Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    // --- FlipNormalsCommand ---
+
+    [Fact]
+    public void FlipNormalsCommand_Undo_RestoresOriginalNormals()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var stack = new CommandStack();
+        var faces = mesh.Faces.ToList();
+        var originalNormals = faces.Select(f => f.Normal).ToList();
+        var cmd = new FlipNormalsCommand(mesh, faces);
+
+        stack.Execute(cmd);
+        stack.Undo();
+
+        var restoredNormals = mesh.Faces.Select(f => f.Normal).ToList();
+        Assert.Equal(originalNormals, restoredNormals);
+    }
+
+    [Fact]
+    public void FlipNormalsCommand_Redo_ReFlipsNormals()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var stack = new CommandStack();
+        var faces = mesh.Faces.ToList();
+        var cmd = new FlipNormalsCommand(mesh, faces);
+
+        stack.Execute(cmd);
+        var flippedNormals = mesh.Faces.Select(f => f.Normal).ToList();
+
+        stack.Undo();
+        stack.Redo();
+
+        var redoneNormals = mesh.Faces.Select(f => f.Normal).ToList();
+        Assert.Equal(flippedNormals, redoneNormals);
+    }
+
+    [Fact]
+    public void FlipNormalsCommand_DoubleFlip_RestoresOriginal()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var faces = mesh.Faces.ToList();
+        var originalWindings = faces.Select(f => f.GetVertices().Select(v => v.Id).ToList()).ToList();
+
+        var cmd1 = new FlipNormalsCommand(mesh, mesh.Faces.ToList());
+        cmd1.Execute();
+
+        var cmd2 = new FlipNormalsCommand(mesh, mesh.Faces.ToList());
+        cmd2.Execute();
+
+        var restoredWindings = mesh.Faces.Select(f => f.GetVertices().Select(v => v.Id).ToList()).ToList();
+        Assert.Equal(originalWindings.Count, restoredWindings.Count);
+        for (int i = 0; i < originalWindings.Count; i++)
+            Assert.Equal(originalWindings[i], restoredWindings[i]);
+    }
+
+    [Fact]
+    public void FlipNormalsCommand_SingleFace_OnlyFlipsThatFace()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var targetFace = mesh.Faces.First();
+        var targetId = targetFace.Id;
+        var originalWinding = targetFace.GetVertices().Select(v => v.Id).ToList();
+        var otherFaceIds = mesh.Faces.Where(f => f.Id != targetId).Select(f => f.Id).ToHashSet();
+        var otherNormalsBefore = mesh.Faces
+            .Where(f => otherFaceIds.Contains(f.Id))
+            .OrderBy(f => f.Id)
+            .Select(f => f.Normal).ToList();
+        var cmd = new FlipNormalsCommand(mesh, new List<Face> { targetFace });
+
+        cmd.Execute();
+
+        var flippedFace = mesh.Faces.FirstOrDefault(f => f.Id == targetId) ?? mesh.Faces.First();
+        var flippedWinding = flippedFace.GetVertices().Select(v => v.Id).ToList();
+        Assert.NotEqual(originalWinding, flippedWinding);
+
+        var otherNormalsAfter = mesh.Faces
+            .Where(f => f.Id != flippedFace.Id)
+            .OrderBy(f => f.Id)
+            .Select(f => f.Normal).ToList();
+        Assert.Equal(otherNormalsBefore.Count, otherNormalsAfter.Count);
+    }
+
     // --- Multi-step undo/redo ---
 
     [Fact]

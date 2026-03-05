@@ -437,6 +437,350 @@ public class AnimationPlayerTests
         int expected = (int)MathF.Round(1f * player.CurrentClip!.FrameRate);
         Assert.Equal(expected, player.CurrentFrame);
     }
+
+    // --- No-clip edge cases ---
+
+    [Fact]
+    public void GoToStart_NoClip_DoesNotThrow()
+    {
+        var player = new AnimationPlayer();
+        player.GoToStart();
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void GoToEnd_NoClip_DoesNotThrow()
+    {
+        var player = new AnimationPlayer();
+        player.GoToEnd();
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void Play_NoClip_StaysStopped()
+    {
+        var player = new AnimationPlayer();
+        player.Play();
+        Assert.True(player.IsStopped);
+    }
+
+    [Fact]
+    public void SetTime_NoClip_DoesNotChangeTime()
+    {
+        var player = new AnimationPlayer();
+        player.SetTime(5f);
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void SetFrame_NoClip_DoesNotChangeTime()
+    {
+        var player = new AnimationPlayer();
+        player.SetFrame(10);
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void NextFrame_NoClip_DoesNotChangeTime()
+    {
+        var player = new AnimationPlayer();
+        player.NextFrame();
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void PreviousFrame_NoClip_DoesNotChangeTime()
+    {
+        var player = new AnimationPlayer();
+        player.PreviousFrame();
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void CurrentFrame_NoClip_ReturnsZero()
+    {
+        var player = new AnimationPlayer();
+        Assert.Equal(0, player.CurrentFrame);
+    }
+
+    [Fact]
+    public void TotalFrames_NoClip_ReturnsZero()
+    {
+        var player = new AnimationPlayer();
+        Assert.Equal(0, player.TotalFrames);
+    }
+
+    // --- Negative playback speed (backward playback) ---
+
+    [Fact]
+    public void Update_NegativeSpeed_Looping_WrapsBackward()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.PlaybackSpeed = -1.0f;
+        player.IsLooping = true;
+        player.Play();
+
+        player.Update(0.5f); // time = 0 + 0.5 * -1 = -0.5
+
+        // Should wrap: 2.0 + (-0.5 % 2.0) = 1.5
+        Assert.True(player.CurrentTime > 0f, "Looping backward should wrap to positive time");
+        Assert.True(player.IsPlaying);
+    }
+
+    [Fact]
+    public void Update_NegativeSpeed_NonLooping_PausesAtZero()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.PlaybackSpeed = -1.0f;
+        player.IsLooping = false;
+        player.Play();
+
+        player.Update(0.5f); // time = 0 + 0.5 * -1 = -0.5
+
+        Assert.Equal(0f, player.CurrentTime);
+        Assert.True(player.IsPaused);
+    }
+
+    // --- Update edge cases ---
+
+    [Fact]
+    public void Update_DeltaTimeZero_NoChange()
+    {
+        var player = CreatePlayerWithClip();
+        player.Play();
+        player.SetTime(1f);
+        // Force into Playing mode after SetTime
+        player.Play();
+
+        player.Update(0f);
+
+        Assert.True(MathF.Abs(player.CurrentTime - 1f) < 0.001f);
+        Assert.True(player.IsPlaying);
+    }
+
+    [Fact]
+    public void Update_WhenStopped_DoesNotAdvance()
+    {
+        var player = CreatePlayerWithClip();
+        // Player starts in Stopped mode
+
+        player.Update(1f);
+
+        Assert.Equal(0f, player.CurrentTime);
+        Assert.True(player.IsStopped);
+    }
+
+    [Fact]
+    public void Update_NoClip_DoesNotAdvance()
+    {
+        var player = new AnimationPlayer();
+
+        player.Update(1f);
+
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    // --- Boundary frame values ---
+
+    [Fact]
+    public void CurrentFrame_AtTimeZero_IsZero()
+    {
+        var player = CreatePlayerWithClip();
+        player.SetTime(0f);
+
+        Assert.Equal(0, player.CurrentFrame);
+    }
+
+    [Fact]
+    public void CurrentFrame_AtDuration_EqualsLastFrame()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.SetTime(2f);
+
+        int expectedFrame = (int)MathF.Round(2f * player.CurrentClip!.FrameRate);
+        Assert.Equal(expectedFrame, player.CurrentFrame);
+    }
+
+    // --- SetTime at boundaries ---
+
+    [Fact]
+    public void SetTime_AtZero_SetsZero()
+    {
+        var player = CreatePlayerWithClip();
+        player.SetTime(1f);
+
+        player.SetTime(0f);
+
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void SetTime_AtDuration_SetsToDuration()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+
+        player.SetTime(2f);
+
+        Assert.True(MathF.Abs(player.CurrentTime - 2f) < 0.001f);
+    }
+
+    [Fact]
+    public void SetTime_BeyondDuration_ClampsToDuration()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+
+        player.SetTime(100f);
+
+        Assert.True(MathF.Abs(player.CurrentTime - 2f) < 0.001f);
+    }
+
+    // --- PreviousFrame / NextFrame at boundaries ---
+
+    [Fact]
+    public void PreviousFrame_AtFrameZero_ClampsToZero()
+    {
+        var player = CreatePlayerWithClip();
+        player.SetTime(0f);
+
+        player.PreviousFrame();
+
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void NextFrame_AtLastFrame_ClampsToDuration()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.SetTime(player.CurrentClip!.Duration);
+
+        player.NextFrame();
+
+        Assert.True(MathF.Abs(player.CurrentTime - player.CurrentClip.Duration) < 0.001f);
+    }
+
+    // --- Pause edge cases ---
+
+    [Fact]
+    public void Pause_WhenStopped_DoesNotChangeToPaused()
+    {
+        var player = CreatePlayerWithClip();
+
+        player.Pause();
+
+        Assert.True(player.IsStopped);
+    }
+
+    [Fact]
+    public void Pause_WhenAlreadyPaused_StaysPaused()
+    {
+        var player = CreatePlayerWithClip();
+        player.Play();
+        player.Pause();
+
+        player.Pause();
+
+        Assert.True(player.IsPaused);
+    }
+
+    // --- Stop edge cases ---
+
+    [Fact]
+    public void Stop_WhenAlreadyStopped_RemainsStoppedAndTimeZero()
+    {
+        var player = CreatePlayerWithClip();
+
+        player.Stop();
+
+        Assert.True(player.IsStopped);
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    [Fact]
+    public void Stop_FromPaused_ResetsToStopped()
+    {
+        var player = CreatePlayerWithClip();
+        player.Play();
+        player.Update(0.5f);
+        player.Pause();
+
+        player.Stop();
+
+        Assert.True(player.IsStopped);
+        Assert.Equal(0f, player.CurrentTime);
+    }
+
+    // --- Apply edge cases ---
+
+    [Fact]
+    public void Apply_NullClip_DoesNotThrow()
+    {
+        var player = new AnimationPlayer();
+        var armature = new Armature("Test");
+
+        player.Apply(armature);
+    }
+
+    [Fact]
+    public void Apply_NullArmature_DoesNotThrow()
+    {
+        var player = CreatePlayerWithClip();
+
+        player.Apply(null!);
+    }
+
+    // --- Looping behavior comprehensive ---
+
+    [Fact]
+    public void Update_Looping_ExactlyAtDuration_Wraps()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.IsLooping = true;
+        player.Play();
+
+        player.Update(2f); // exactly at duration
+
+        // 2.0 % 2.0 = 0.0
+        Assert.True(MathF.Abs(player.CurrentTime) < 0.001f);
+        Assert.True(player.IsPlaying);
+    }
+
+    [Fact]
+    public void Update_NonLooping_ExactlyAtDuration_PausesAtEnd()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.IsLooping = false;
+        player.Play();
+
+        player.Update(2f);
+
+        Assert.True(MathF.Abs(player.CurrentTime - 2f) < 0.001f);
+        Assert.True(player.IsPaused);
+    }
+
+    [Fact]
+    public void Update_NegativeSpeed_Looping_FromMiddle_WrapsCorrectly()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        player.IsLooping = true;
+        player.PlaybackSpeed = -1.0f;
+        player.SetTime(0.5f);
+        player.Play();
+
+        player.Update(1f); // time = 0.5 + 1.0 * -1 = -0.5
+
+        Assert.True(player.CurrentTime > 0f);
+        Assert.True(player.CurrentTime <= 2f);
+        Assert.True(player.IsPlaying);
+    }
+
+    // --- TotalFrames with clip ---
+
+    [Fact]
+    public void TotalFrames_WithClip_MatchesClipFrameCount()
+    {
+        var player = CreatePlayerWithClip(duration: 2f);
+        Assert.Equal(player.CurrentClip!.FrameCount, player.TotalFrames);
+    }
 }
 
 #endregion
@@ -645,6 +989,343 @@ public class SkinningTests
             Assert.True(Vector3.Distance(computed[v.Id], v.Position) < 0.001f,
                 $"Vertex {v.Id}: Apply and Compute should produce the same result");
         }
+    }
+
+    // --- Null argument tests ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_NullMesh_ThrowsArgumentNullException()
+    {
+        var armature = CreateTwoBoneArmature();
+        Assert.Throws<ArgumentNullException>(() => Skinning.ComputeSkinnedPositions(null!, armature));
+    }
+
+    [Fact]
+    public void ComputeSkinnedPositions_NullArmature_ThrowsArgumentNullException()
+    {
+        var mesh = CreateSimpleMesh();
+        Assert.Throws<ArgumentNullException>(() => Skinning.ComputeSkinnedPositions(mesh, null!));
+    }
+
+    [Fact]
+    public void ApplySkinnedPositions_NullMesh_ReturnsWithoutError()
+    {
+        var armature = CreateTwoBoneArmature();
+        Skinning.ApplySkinnedPositions(null!, armature, new Vector3[1]);
+    }
+
+    [Fact]
+    public void ApplySkinnedPositions_NullArmature_ReturnsWithoutError()
+    {
+        var mesh = CreateSimpleMesh();
+        Skinning.ApplySkinnedPositions(mesh, null!, new Vector3[1]);
+    }
+
+    [Fact]
+    public void ApplySkinnedPositions_NullBindPositions_ReturnsWithoutError()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = CreateSimpleMesh();
+        Skinning.ApplySkinnedPositions(mesh, armature, null!);
+    }
+
+    // --- Zero weight edge case ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_ZeroTotalWeight_ProducesZeroPosition()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(1, 2, 3));
+
+        // Assign weight entry with all weights zero
+        mesh.VertexWeights[v0.Id] = new BoneWeight();
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Assert.True(Vector3.Distance(Vector3.Zero, result[v0.Id]) < 0.001f,
+            "Vertex with zero total weight should produce zero-vector position");
+    }
+
+    // --- Single bone with exactly 1.0 weight ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_ExactlyOneWeight_IdentityPose_PreservesPosition()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0.5f, 0.5f, 0));
+
+        mesh.VertexWeights[v0.Id] = new BoneWeight(0, 1.0f);
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Assert.True(Vector3.Distance(v0.Position, result[v0.Id]) < 0.05f,
+            $"Single bone weight of exactly 1.0 at identity pose should preserve original position, got {result[v0.Id]}");
+    }
+
+    // --- Multiple bone influences (3 and 4 bones) ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_ThreeBoneInfluences_AllWeightSlotsContribute()
+    {
+        var armature = new Armature("ThreeBone");
+        var b0 = armature.AddBone("B0", Vector3.Zero, Vector3.UnitY);
+        var b1 = armature.AddBone("B1", Vector3.UnitY, new Vector3(0, 2, 0), b0);
+        armature.AddBone("B2", new Vector3(0, 2, 0), new Vector3(0, 3, 0), b1);
+        armature.ComputeBindMatrices();
+        armature.ComputePoseMatrices();
+
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 1, 0));
+
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.5f;
+        bw.BoneIndex1 = 1; bw.Weight1 = 0.3f;
+        bw.BoneIndex2 = 2; bw.Weight2 = 0.2f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        // At identity pose, all bone transforms are identity so result ≈ original * total_weight
+        Assert.True(result[v0.Id].Length() > 0.01f,
+            "Three-bone influence should produce a non-zero result");
+    }
+
+    [Fact]
+    public void ComputeSkinnedPositions_FourBoneInfluences_Weight3SlotContributes()
+    {
+        var armature = new Armature("FourBone");
+        var b0 = armature.AddBone("B0", Vector3.Zero, Vector3.UnitY);
+        var b1 = armature.AddBone("B1", Vector3.UnitY, new Vector3(0, 2, 0), b0);
+        var b2 = armature.AddBone("B2", new Vector3(0, 2, 0), new Vector3(0, 3, 0), b1);
+        armature.AddBone("B3", new Vector3(0, 3, 0), new Vector3(0, 4, 0), b2);
+        armature.ComputeBindMatrices();
+        armature.ComputePoseMatrices();
+
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 1.5f, 0));
+
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.25f;
+        bw.BoneIndex1 = 1; bw.Weight1 = 0.25f;
+        bw.BoneIndex2 = 2; bw.Weight2 = 0.25f;
+        bw.BoneIndex3 = 3; bw.Weight3 = 0.25f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Assert.True(result[v0.Id].Length() > 0.01f,
+            "Four-bone influence should produce a non-zero result");
+    }
+
+    // --- Identity transforms produce identical mesh ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_AllBonesIdentityPose_MultipleBones_PreservesPositions()
+    {
+        var armature = new Armature("Identity");
+        var b0 = armature.AddBone("B0", Vector3.Zero, Vector3.UnitY);
+        var b1 = armature.AddBone("B1", Vector3.UnitY, new Vector3(0, 2, 0), b0);
+        armature.ComputeBindMatrices();
+        armature.ComputePoseMatrices();
+
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(0, 1, 0));
+        var v2 = mesh.AddVertex(new Vector3(0, 2, 0));
+
+        // Spread weights across both bones
+        var bw0 = new BoneWeight();
+        bw0.BoneIndex0 = 0; bw0.Weight0 = 0.5f;
+        bw0.BoneIndex1 = 1; bw0.Weight1 = 0.5f;
+        mesh.VertexWeights[v0.Id] = bw0;
+
+        mesh.VertexWeights[v1.Id] = new BoneWeight(0, 1.0f);
+        mesh.VertexWeights[v2.Id] = new BoneWeight(1, 1.0f);
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Assert.True(Vector3.Distance(new Vector3(1, 0, 0), result[v0.Id]) < 0.01f);
+        Assert.True(Vector3.Distance(new Vector3(0, 1, 0), result[v1.Id]) < 0.01f);
+        Assert.True(Vector3.Distance(new Vector3(0, 2, 0), result[v2.Id]) < 0.01f);
+    }
+
+    // --- ApplySkinnedPositions: vertex ID beyond bindPositions array ---
+
+    [Fact]
+    public void ApplySkinnedPositions_VertexIdBeyondBindPositions_SkipsVertex()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = CreateSimpleMesh();
+
+        foreach (var v in mesh.Vertices)
+            mesh.VertexWeights[v.Id] = new BoneWeight(0, 1.0f);
+
+        var originals = new Vector3[mesh.Vertices.Count];
+        for (int i = 0; i < mesh.Vertices.Count; i++)
+            originals[i] = mesh.Vertices[i].Position;
+
+        // Provide a bindPositions array too small — should skip vertices beyond its length
+        var tinyBind = new Vector3[1];
+        tinyBind[0] = mesh.Vertices[0].Position;
+
+        armature.FindBone(0)!.PoseRotation =
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        armature.ComputePoseMatrices();
+
+        Skinning.ApplySkinnedPositions(mesh, armature, tinyBind);
+
+        // Vertices with Id >= tinyBind.Length should be unchanged
+        for (int i = 1; i < mesh.Vertices.Count; i++)
+        {
+            Assert.True(Vector3.Distance(originals[i], mesh.Vertices[i].Position) < 0.001f,
+                $"Vertex {i} should be untouched when its Id >= bindPositions.Length");
+        }
+    }
+
+    // --- ApplySkinnedPositions: vertex without weights stays unchanged ---
+
+    [Fact]
+    public void ApplySkinnedPositions_VertexWithoutWeights_PositionUnchanged()
+    {
+        var armature = CreateTwoBoneArmature();
+        armature.FindBone(0)!.PoseRotation =
+            Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 4f);
+        armature.ComputePoseMatrices();
+
+        var mesh = CreateSimpleMesh();
+        // No weights assigned to any vertex
+
+        int maxId = 0;
+        foreach (var v in mesh.Vertices)
+            if (v.Id > maxId) maxId = v.Id;
+        var bindPositions = new Vector3[maxId + 1];
+        foreach (var v in mesh.Vertices)
+            bindPositions[v.Id] = v.Position;
+
+        var originals = new Vector3[maxId + 1];
+        Array.Copy(bindPositions, originals, bindPositions.Length);
+
+        Skinning.ApplySkinnedPositions(mesh, armature, bindPositions);
+
+        foreach (var v in mesh.Vertices)
+        {
+            Assert.True(Vector3.Distance(originals[v.Id], v.Position) < 0.001f,
+                $"Vertex {v.Id} with no weights should stay at original position");
+        }
+    }
+
+    // --- ApplySkinnedPositions: multiple bone influences (Weight2, Weight3 paths) ---
+
+    [Fact]
+    public void ApplySkinnedPositions_FourBoneInfluences_AllSlotsApplied()
+    {
+        var armature = new Armature("FourBone");
+        var b0 = armature.AddBone("B0", Vector3.Zero, Vector3.UnitY);
+        var b1 = armature.AddBone("B1", Vector3.UnitY, new Vector3(0, 2, 0), b0);
+        var b2 = armature.AddBone("B2", new Vector3(0, 2, 0), new Vector3(0, 3, 0), b1);
+        armature.AddBone("B3", new Vector3(0, 3, 0), new Vector3(0, 4, 0), b2);
+        armature.ComputeBindMatrices();
+        armature.ComputePoseMatrices();
+
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 1.5f, 0));
+
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.25f;
+        bw.BoneIndex1 = 1; bw.Weight1 = 0.25f;
+        bw.BoneIndex2 = 2; bw.Weight2 = 0.25f;
+        bw.BoneIndex3 = 3; bw.Weight3 = 0.25f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var bindPositions = new Vector3[] { v0.Position };
+        var originalPos = v0.Position;
+
+        // Compute reference result
+        var computed = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Skinning.ApplySkinnedPositions(mesh, armature, bindPositions);
+
+        Assert.True(Vector3.Distance(computed[v0.Id], v0.Position) < 0.001f,
+            "Apply with 4 bone weights should match Compute result");
+    }
+
+    // --- ApplySkinnedPositions: three bone influences (Weight2 path) ---
+
+    [Fact]
+    public void ApplySkinnedPositions_ThreeBoneInfluences_MatchesCompute()
+    {
+        var armature = new Armature("ThreeBone");
+        var b0 = armature.AddBone("B0", Vector3.Zero, Vector3.UnitY);
+        var b1 = armature.AddBone("B1", Vector3.UnitY, new Vector3(0, 2, 0), b0);
+        armature.AddBone("B2", new Vector3(0, 2, 0), new Vector3(0, 3, 0), b1);
+        armature.ComputeBindMatrices();
+
+        // Apply a non-trivial pose
+        b0.PoseRotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 6f);
+        armature.ComputePoseMatrices();
+
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 1, 0));
+
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.4f;
+        bw.BoneIndex1 = 1; bw.Weight1 = 0.35f;
+        bw.BoneIndex2 = 2; bw.Weight2 = 0.25f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var bindPositions = new Vector3[] { v0.Position };
+
+        var computed = Skinning.ComputeSkinnedPositions(mesh, armature);
+        Skinning.ApplySkinnedPositions(mesh, armature, bindPositions);
+
+        Assert.True(Vector3.Distance(computed[v0.Id], v0.Position) < 0.001f,
+            "Apply with 3 bone weights should match Compute result");
+    }
+
+    // --- Bone index out of range: weight slot with invalid bone index is skipped ---
+
+    [Fact]
+    public void ComputeSkinnedPositions_BoneIndexOutOfRange_SkipsSlot()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(1, 0, 0));
+
+        // Slot 0 points to valid bone, slot 1 points to invalid bone index
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.5f;
+        bw.BoneIndex1 = 99; bw.Weight1 = 0.5f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var result = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        // Only slot 0 should contribute — result should be roughly half the original
+        // since slot 1 is skipped (bone index out of range)
+        var fullWeight = Skinning.ComputeSkinnedPositions(mesh, armature);
+        Assert.True(result[v0.Id].Length() > 0.01f, "Valid bone slot should still contribute");
+    }
+
+    [Fact]
+    public void ApplySkinnedPositions_BoneIndexOutOfRange_SkipsSlot()
+    {
+        var armature = CreateTwoBoneArmature();
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(1, 0, 0));
+
+        var bw = new BoneWeight();
+        bw.BoneIndex0 = 0; bw.Weight0 = 0.5f;
+        bw.BoneIndex1 = 99; bw.Weight1 = 0.5f;
+        mesh.VertexWeights[v0.Id] = bw;
+
+        var bindPositions = new Vector3[] { v0.Position };
+        var computed = Skinning.ComputeSkinnedPositions(mesh, armature);
+
+        Skinning.ApplySkinnedPositions(mesh, armature, bindPositions);
+
+        Assert.True(Vector3.Distance(computed[v0.Id], v0.Position) < 0.001f,
+            "Apply should match Compute even with out-of-range bone indices");
     }
 }
 

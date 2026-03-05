@@ -42,18 +42,32 @@ public static class DockLayout
         return ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow);
     }
 
+    private static string _newBoneName = "Bone";
+
     public static void Render(EditorState editorState, ImGuiRenderer imGuiRenderer = null)
     {
         UpdateFps();
 
-        // Create fullscreen dockspace for panel docking
-        _dockspaceId = ImGui.DockSpaceOverViewport(0, ImGuiDockNodeFlags.PassthruCentralNode);
+        // Create dockspace that avoids the fixed-position Timeline and StatusBar
+        var viewport = ImGui.GetMainViewport();
+        float statusBarHeight = 26f;
+        float timelineHeight = TimelinePanel.IsVisible(editorState) ? TimelinePanel.TimelineHeight : 0f;
+        float reservedBottom = statusBarHeight + timelineHeight;
+
+        ImGui.SetNextWindowPos(viewport.WorkPos);
+        ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, viewport.WorkSize.Y - reservedBottom));
+        ImGui.Begin("##DockHost", ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoCollapse
+            | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoBringToFrontOnFocus
+            | ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoDocking
+            | ImGuiWindowFlags.NoSavedSettings);
+        _dockspaceId = ImGui.GetID("MainDockspace");
+        ImGui.DockSpace(_dockspaceId, Vector2.Zero, ImGuiDockNodeFlags.PassthruCentralNode);
+        ImGui.End();
 
         RenderMainMenuBar(editorState);
         ToolbarPanel.Render(editorState);
         PropertiesPanel.Render(editorState);
         SceneHierarchyPanel.Render(editorState.Scene);
-        ArmaturePanel.Render(editorState);
 
         if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
         {
@@ -330,6 +344,81 @@ public static class DockLayout
             ImGui.EndMenu();
         }
 
+        // Armature menu
+        if (ImGui.BeginMenu("Armature"))
+        {
+            var active = editorState.Scene.ActiveObject;
+            bool hasObject = active != null;
+            bool hasArmature = active?.Armature != null;
+            bool hasBoneSelected = hasArmature && editorState.SelectedBoneId >= 0;
+
+            if (ImGui.MenuItem("Add Armature", "", false, hasObject && !hasArmature))
+            {
+                active.Armature = new Armature($"{active.Name}_Armature");
+                active.Armature.AddBone("Root",
+                    new Microsoft.Xna.Framework.Vector3(0, 0, 0),
+                    new Microsoft.Xna.Framework.Vector3(0, 1, 0));
+                active.Armature.ComputeBindMatrices();
+            }
+            if (ImGui.MenuItem("Remove Armature", "", false, hasArmature))
+            {
+                active.Armature = null;
+                editorState.SelectedBoneId = -1;
+            }
+
+            ImGui.Separator();
+
+            if (ImGui.MenuItem("Add Bone", "", false, hasArmature))
+            {
+                Bone parent = null;
+                if (editorState.SelectedBoneId >= 0)
+                    parent = active.Armature.FindBone(editorState.SelectedBoneId);
+                var head = parent?.TailPosition ?? new Microsoft.Xna.Framework.Vector3(0, 0, 0);
+                var tail = head + new Microsoft.Xna.Framework.Vector3(0, 1, 0);
+                active.Armature.AddBone(_newBoneName, head, tail, parent);
+                active.Armature.ComputeBindMatrices();
+            }
+            if (ImGui.MenuItem("Delete Bone", "", false, hasBoneSelected))
+            {
+                var bone = active.Armature.FindBone(editorState.SelectedBoneId);
+                if (bone != null)
+                {
+                    active.Armature.RemoveBone(bone);
+                    editorState.SelectedBoneId = -1;
+                }
+            }
+
+            ImGui.Separator();
+
+            if (editorState.CurrentMode != EditorMode.Pose)
+            {
+                if (ImGui.MenuItem("Enter Pose Mode", "", false, hasArmature))
+                    editorState.CurrentMode = EditorMode.Pose;
+            }
+            else
+            {
+                if (ImGui.MenuItem("Exit Pose Mode"))
+                    editorState.CurrentMode = EditorMode.Object;
+            }
+
+            if (editorState.CurrentMode != EditorMode.WeightPaint)
+            {
+                if (ImGui.MenuItem("Enter Weight Paint", "", false, hasArmature))
+                    editorState.CurrentMode = EditorMode.WeightPaint;
+            }
+            else
+            {
+                if (ImGui.MenuItem("Exit Weight Paint"))
+                    editorState.CurrentMode = EditorMode.Object;
+            }
+
+            ImGui.Separator();
+            if (ImGui.MenuItem("Reset Pose", "", false, hasArmature))
+                active.Armature.ResetPose();
+
+            ImGui.EndMenu();
+        }
+
         if (ImGui.BeginMenu("View"))
         {
             ImGui.MenuItem("Toggle Viewport");
@@ -384,6 +473,25 @@ public static class DockLayout
                         editorState.Scene.AddObject("Torus", PrimitiveFactory.CreateTorus());
                     ImGui.EndMenu();
                 }
+                ImGui.Separator();
+
+                // Armature context items
+                var ctxActive = editorState.Scene.ActiveObject;
+                bool ctxHasArmature = ctxActive?.Armature != null;
+                if (ImGui.MenuItem("Add Armature", "", false, ctxActive != null && !ctxHasArmature))
+                {
+                    ctxActive.Armature = new Armature($"{ctxActive.Name}_Armature");
+                    ctxActive.Armature.AddBone("Root",
+                        new Microsoft.Xna.Framework.Vector3(0, 0, 0),
+                        new Microsoft.Xna.Framework.Vector3(0, 1, 0));
+                    ctxActive.Armature.ComputeBindMatrices();
+                }
+                if (ImGui.MenuItem("Remove Armature", "", false, ctxHasArmature))
+                {
+                    ctxActive.Armature = null;
+                    editorState.SelectedBoneId = -1;
+                }
+
                 ImGui.Separator();
                 if (ImGui.MenuItem("Select All"))
                 {

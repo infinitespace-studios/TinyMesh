@@ -10,6 +10,8 @@ namespace TinyMesh.UI.Panels;
 
 public static class TimelinePanel
 {
+    public const float TimelineHeight = 200f;
+
     private static float _zoom = 1.0f;
     private static float _scrollX;
 
@@ -24,12 +26,16 @@ public static class TimelinePanel
 
     public static void Render(EditorState editorState)
     {
-        if (editorState.CurrentMode != EditorMode.Animate) return;
+        if (editorState.CurrentMode != EditorMode.Animate && editorState.CurrentMode != EditorMode.Pose) return;
 
         var player = editorState.AnimationPlayer;
         if (player == null) return;
 
-        ImGui.Begin("Timeline", ImGuiWindowFlags.NoCollapse);
+        var viewport = ImGui.GetMainViewport();
+        float statusBarHeight = 26f;
+        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + viewport.WorkSize.Y - statusBarHeight - TimelineHeight));
+        ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, TimelineHeight));
+        ImGui.Begin("Timeline", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoSavedSettings);
 
         // Playback controls row
         RenderPlaybackControls(player, editorState);
@@ -54,6 +60,12 @@ public static class TimelinePanel
         }
 
         ImGui.End();
+    }
+
+    public static bool IsVisible(EditorState editorState)
+    {
+        return (editorState.CurrentMode == EditorMode.Animate || editorState.CurrentMode == EditorMode.Pose)
+            && editorState.AnimationPlayer != null;
     }
 
     private static void RenderPlaybackControls(AnimationPlayer player, EditorState editorState)
