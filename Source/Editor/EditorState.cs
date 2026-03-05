@@ -109,13 +109,6 @@ public class EditorState : IDisposable
         set { if (_boneSelectTool != null) _boneSelectTool.SelectedBoneId = value; }
     }
 
-    // Pose mode bone transform state
-    private enum BonePoseMode { None, Rotate, Translate }
-    private BonePoseMode _bonePoseMode;
-    private Quaternion _bonePoseStartRotation;
-    private Vector3 _bonePoseStartTranslation;
-    private Vector2 _bonePoseMouseStart;
-
     // Object mode transform state
     private enum ObjectTransformMode { None, Move, Rotate, Scale }
     private ObjectTransformMode _objectTransformMode;
@@ -177,6 +170,7 @@ public class EditorState : IDisposable
         _scaleTool.OnMeshModified = markDirty;
         _extrudeTool.OnMeshModified = markDirty;
         _loopCutTool.OnMeshModified = markDirty;
+        _boneSelectTool.OnPoseModified = markDirty;
 
         Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool });
         ActivateTool(_selectTool);
@@ -486,78 +480,8 @@ public class EditorState : IDisposable
 
         var vp = ViewportPanel.GetViewport();
         _boneSelectTool.SetViewport(vp);
-
-        var selectedBone = SelectedBoneId >= 0 ? active.Armature.FindBone(SelectedBoneId) : null;
-        bool posing = _bonePoseMode != BonePoseMode.None;
-
-        // Confirm pose with left click or Enter
-        if (posing && ((mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Left)) ||
-            (keyboardFree && InputManager.IsKeyPressed(Keys.Enter))))
-        {
-            _bonePoseMode = BonePoseMode.None;
-        }
-        // Cancel pose with right click or Escape
-        else if (posing && ((mouseFree && InputManager.IsMouseButtonPressed(Input.MouseButton.Right)) ||
-            (keyboardFree && InputManager.IsKeyPressed(Keys.Escape))))
-        {
-            if (selectedBone != null)
-            {
-                selectedBone.PoseRotation = _bonePoseStartRotation;
-                selectedBone.PoseTranslation = _bonePoseStartTranslation;
-                active.Armature.ComputePoseMatrices();
-                MeshRenderer.MarkDirty(active);
-            }
-            _bonePoseMode = BonePoseMode.None;
-        }
-        // Start rotate with R
-        else if (!posing && keyboardFree && InputManager.IsKeyPressed(Keys.R) && selectedBone != null)
-        {
-            _bonePoseMode = BonePoseMode.Rotate;
-            _bonePoseStartRotation = selectedBone.PoseRotation;
-            _bonePoseStartTranslation = selectedBone.PoseTranslation;
-            _bonePoseMouseStart = InputManager.MousePosition;
-        }
-        // Start translate with G
-        else if (!posing && keyboardFree && InputManager.IsKeyPressed(Keys.G) && selectedBone != null)
-        {
-            _bonePoseMode = BonePoseMode.Translate;
-            _bonePoseStartRotation = selectedBone.PoseRotation;
-            _bonePoseStartTranslation = selectedBone.PoseTranslation;
-            _bonePoseMouseStart = InputManager.MousePosition;
-        }
-        // Bone selection when not posing
-        else if (!posing && mouseFree)
-        {
-            _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.Transform);
-        }
-
-        // Apply pose interactively
-        if (posing && selectedBone != null)
-        {
-            var mouseDelta = InputManager.MousePosition - _bonePoseMouseStart;
-
-            if (_bonePoseMode == BonePoseMode.Rotate)
-            {
-                float sensitivity = 0.005f;
-                var rotY = Quaternion.CreateFromAxisAngle(Vector3.Up, mouseDelta.X * sensitivity);
-                var forward = Vector3.Normalize(Camera.Target - Camera.Position);
-                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-                var rotX = Quaternion.CreateFromAxisAngle(right, mouseDelta.Y * sensitivity);
-                selectedBone.PoseRotation = rotX * rotY * _bonePoseStartRotation;
-            }
-            else if (_bonePoseMode == BonePoseMode.Translate)
-            {
-                float sensitivity = 0.002f * Camera.Distance;
-                var forward = Vector3.Normalize(Camera.Target - Camera.Position);
-                var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-                var up = Vector3.Cross(right, forward);
-                var movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
-                selectedBone.PoseTranslation = _bonePoseStartTranslation + movement;
-            }
-
-            active.Armature.ComputePoseMatrices();
-            MeshRenderer.MarkDirty(active);
-        }
+        _boneSelectTool.UpdatePose(InputManager, Camera, active.Armature, active.Transform,
+            keyboardFree, mouseFree);
     }
 
     private void UpdateWeightPaintMode(GameTime gameTime, bool keyboardFree, bool mouseFree)

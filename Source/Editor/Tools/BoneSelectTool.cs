@@ -11,6 +11,14 @@ using Ray = TinyMesh.Core.Math.Ray;
 
 namespace TinyMesh.Editor.Tools;
 
+public enum BoneTransformMode
+{
+    None,
+    Move,
+    Rotate,
+    Scale
+}
+
 public class BoneSelectTool : ITool
 {
     public string Name => "Bone Select";
@@ -19,9 +27,31 @@ public class BoneSelectTool : ITool
     private Viewport _viewport;
     public int SelectedBoneId { get; set; } = -1;
 
+    // Transform state
+    public bool IsTransforming { get; private set; }
+    public BoneTransformMode TransformMode { get; private set; }
+
+    private Vector3? _axisConstraint;
+    private Vector3 _startTranslation;
+    private Quaternion _startRotation;
+    private Vector3 _startScale;
+    private Vector2 _startMousePos;
+
+    /// <summary>
+    /// Callback invoked when the bone pose is modified, so the caller can
+    /// recompute pose matrices and mark the mesh dirty.
+    /// </summary>
+    public Action OnPoseModified { get; set; }
+
     public void SetViewport(Viewport viewport) => _viewport = viewport;
     public void OnActivate() => IsActive = true;
-    public void OnDeactivate() => IsActive = false;
+
+    public void OnDeactivate()
+    {
+        if (IsTransforming)
+            CancelTransformInternal(null, null);
+        IsActive = false;
+    }
 
     public void Update(InputManager input, Camera camera, SelectionManager selection, HalfEdgeMesh mesh, GameTime gameTime)
     {
@@ -71,6 +101,217 @@ public class BoneSelectTool : ITool
 
             SelectedBoneId = closestBoneId;
         }
+    }
+
+    /// <summary>
+    /// Full pose-mode update: handles bone selection, starting/applying/confirming/cancelling
+    /// Move (G), Rotate (R) and Scale (S) transforms with axis constraints.
+    /// </summary>
+    public void UpdatePose(InputManager input, Camera camera, Armature armature, Matrix worldTransform,
+        bool keyboardFree, bool mouseFree)
+    {
+        if (armature == null || armature.Bones.Count == 0) return;
+
+        var selectedBone = SelectedBoneId >= 0 ? armature.FindBone(SelectedBoneId) : null;
+
+        if (IsTransforming)
+        {
+            UpdateAxisConstraints(input, keyboardFree);
+
+            // Confirm with left click or Enter
+            if ((mouseFree && input.IsMouseButtonPressed(MouseButton.Left)) ||
+                (keyboardFree && input.IsKeyPressed(Keys.Enter)))
+            {
+                ConfirmTransform();
+                return;
+            }
+
+            // Cancel with right click or Escape
+            if ((mouseFree && input.IsMouseButtonPressed(MouseButton.Right)) ||
+                (keyboardFree && input.IsKeyPressed(Keys.Escape)))
+            {
+                CancelTransformInternal(selectedBone, armature);
+                return;
+            }
+
+            // Apply interactive transform
+            if (selectedBone != null)
+                ApplyTransform(input, camera, selectedBone, armature);
+
+            return;
+        }
+
+        // Not transforming — check for transform initiation keys
+        if (keyboardFree && selectedBone != null)
+        {
+            if (input.IsKeyPressed(Keys.G))
+                BeginTransform(BoneTransformMode.Move, selectedBone, input.MousePosition);
+            else if (input.IsKeyPressed(Keys.R))
+                BeginTransform(BoneTransformMode.Rotate, selectedBone, input.MousePosition);
+            else if (input.IsKeyPressed(Keys.S))
+                BeginTransform(BoneTransformMode.Scale, selectedBone, input.MousePosition);
+        }
+
+        // Bone selection when not transforming
+        if (!IsTransforming && mouseFree)
+            UpdateWithArmature(input, camera, armature, worldTransform);
+    }
+
+    private void BeginTransform(BoneTransformMode mode, Bone bone, Vector2 mousePos)
+    {
+        IsTransforming = true;
+        TransformMode = mode;
+        _axisConstraint = null;
+        _startTranslation = bone.PoseTranslation;
+        _startRotation = bone.PoseRotation;
+        _startScale = bone.PoseScale;
+        _startMousePos = mousePos;
+    }
+
+    private void UpdateAxisConstraints(InputManager input, bool keyboardFree)
+    {
+        if (!keyboardFree) return;
+
+        bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
+        if (input.IsKeyPressed(Keys.X))
+            _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
+        else if (input.IsKeyPressed(Keys.Y))
+            _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
+        else if (input.IsKeyPressed(Keys.Z))
+            _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
+    }
+
+    private void ApplyTransform(InputManager input, Camera camera, Bone bone, Armature armature)
+    {
+        var mouseDelta = input.MousePosition - _startMousePos;
+
+        switch (TransformMode)
+        {
+            case BoneTransformMode.Move:
+                ApplyMove(camera, bone, mouseDelta);
+                break;
+            case BoneTransformMode.Rotate:
+                ApplyRotate(camera, bone, mouseDelta);
+                break;
+            case BoneTransformMode.Scale:
+                ApplyScale(bone, mouseDelta);
+                break;
+        }
+
+        armature.ComputePoseMatrices();
+        OnPoseModified?.Invoke();
+    }
+
+    private void ApplyMove(Camera camera, Bone bone, Vector2 mouseDelta)
+    {
+        float sensitivity = 0.002f * camera.Distance;
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+        var up = Vector3.Cross(right, forward);
+
+        var movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+
+        if (_axisConstraint.HasValue)
+        {
+            var c = _axisConstraint.Value;
+            movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
+        }
+
+        bone.PoseTranslation = _startTranslation + movement;
+    }
+
+    private void ApplyRotate(Camera camera, Bone bone, Vector2 mouseDelta)
+    {
+        float sensitivity = 0.005f;
+
+        if (_axisConstraint.HasValue)
+        {
+            var c = _axisConstraint.Value;
+            // Single axis constraint: the axis component that is 1
+            if (c == Vector3.UnitX)
+            {
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, mouseDelta.X * sensitivity);
+                bone.PoseRotation = rot * _startRotation;
+            }
+            else if (c == Vector3.UnitY)
+            {
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, mouseDelta.X * sensitivity);
+                bone.PoseRotation = rot * _startRotation;
+            }
+            else if (c == Vector3.UnitZ)
+            {
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, mouseDelta.X * sensitivity);
+                bone.PoseRotation = rot * _startRotation;
+            }
+            else
+            {
+                // Plane constraint — use camera-relative two-axis rotation on the unconstrained axes
+                ApplyFreeCameraRotation(camera, bone, mouseDelta, sensitivity);
+            }
+        }
+        else
+        {
+            ApplyFreeCameraRotation(camera, bone, mouseDelta, sensitivity);
+        }
+    }
+
+    private void ApplyFreeCameraRotation(Camera camera, Bone bone, Vector2 mouseDelta, float sensitivity)
+    {
+        var rotY = Quaternion.CreateFromAxisAngle(Vector3.Up, mouseDelta.X * sensitivity);
+        var forward = Vector3.Normalize(camera.Target - camera.Position);
+        var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+        var rotX = Quaternion.CreateFromAxisAngle(right, mouseDelta.Y * sensitivity);
+        bone.PoseRotation = rotX * rotY * _startRotation;
+    }
+
+    private void ApplyScale(Bone bone, Vector2 mouseDelta)
+    {
+        float sensitivity = 0.005f;
+        float scaleDelta = mouseDelta.X * sensitivity;
+
+        if (_axisConstraint.HasValue)
+        {
+            var c = _axisConstraint.Value;
+            bone.PoseScale = new Vector3(
+                _startScale.X + scaleDelta * c.X,
+                _startScale.Y + scaleDelta * c.Y,
+                _startScale.Z + scaleDelta * c.Z);
+        }
+        else
+        {
+            bone.PoseScale = _startScale + new Vector3(scaleDelta, scaleDelta, scaleDelta);
+        }
+    }
+
+    private void ConfirmTransform()
+    {
+        IsTransforming = false;
+        TransformMode = BoneTransformMode.None;
+        _axisConstraint = null;
+    }
+
+    /// <summary>
+    /// Cancel the current transform and restore the bone's original pose values.
+    /// </summary>
+    public void CancelTransform(Bone selectedBone, Armature armature)
+    {
+        CancelTransformInternal(selectedBone, armature);
+    }
+
+    private void CancelTransformInternal(Bone selectedBone, Armature armature)
+    {
+        if (selectedBone != null)
+        {
+            selectedBone.PoseTranslation = _startTranslation;
+            selectedBone.PoseRotation = _startRotation;
+            selectedBone.PoseScale = _startScale;
+            armature?.ComputePoseMatrices();
+            OnPoseModified?.Invoke();
+        }
+
+        IsTransforming = false;
+        TransformMode = BoneTransformMode.None;
+        _axisConstraint = null;
     }
 
     /// <summary>
