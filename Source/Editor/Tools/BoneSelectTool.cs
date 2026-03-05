@@ -32,6 +32,7 @@ public class BoneSelectTool : ITool
     public BoneTransformMode TransformMode { get; private set; }
 
     private Vector3? _axisConstraint;
+    public Vector3? AxisConstraint => _axisConstraint;
     private Vector3 _startTranslation;
     private Quaternion _startRotation;
     private Vector3 _startScale;

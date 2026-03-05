@@ -98,6 +98,7 @@ public class EditorState : IDisposable
     private ScaleTool _scaleTool;
     private ExtrudeTool _extrudeTool;
     private LoopCutTool _loopCutTool;
+    private SlideTool _slideTool;
     private WeightBrushTool _weightBrushTool;
 
     public WeightBrushTool WeightBrushTool => _weightBrushTool;
@@ -156,6 +157,7 @@ public class EditorState : IDisposable
         _scaleTool = new ScaleTool();
         _extrudeTool = new ExtrudeTool(CommandStack);
         _loopCutTool = new LoopCutTool(CommandStack);
+        _slideTool = new SlideTool();
         _boneSelectTool = new BoneSelectTool();
         _weightBrushTool = new WeightBrushTool();
 
@@ -170,9 +172,10 @@ public class EditorState : IDisposable
         _scaleTool.OnMeshModified = markDirty;
         _extrudeTool.OnMeshModified = markDirty;
         _loopCutTool.OnMeshModified = markDirty;
+        _slideTool.OnMeshModified = markDirty;
         _boneSelectTool.OnPoseModified = markDirty;
 
-        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool });
+        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool });
         ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
@@ -564,12 +567,14 @@ public class EditorState : IDisposable
 
             // Tool hotkeys (only when no tool is mid-transform)
             bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming
-                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming);
+                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming);
             if (!midTransform)
             {
                 bool ctrl = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
                 if (ctrl && InputManager.IsKeyPressed(Keys.R))
                     ActivateTool(_loopCutTool);
+                else if (InputManager.IsKeyDoubleTapped(Keys.G))
+                    ActivateTool(_slideTool);
                 else if (InputManager.IsKeyPressed(Keys.G))
                     ActivateTool(_moveTool);
                 else if (InputManager.IsKeyPressed(Keys.R))
@@ -623,7 +628,7 @@ public class EditorState : IDisposable
 
         // Always run select tool for click-picking when no transform is active
         bool anyTransform = _moveTool.IsTransforming || _rotateTool.IsTransforming
-            || _scaleTool.IsTransforming || _extrudeTool.IsTransforming;
+            || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming;
         if (!anyTransform && mouseFree && ActiveTool != _loopCutTool)
             _selectTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
 
@@ -677,6 +682,18 @@ public class EditorState : IDisposable
         if (Scene.ActiveObject?.Armature != null)
         {
             BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId);
+
+            // Draw transform gizmo at selected bone in Pose mode
+            if (CurrentMode == EditorMode.Pose && SelectedBoneId >= 0)
+            {
+                var bone = Scene.ActiveObject.Armature.FindBone(SelectedBoneId);
+                if (bone != null)
+                {
+                    var boneWorldPos = Vector3.Transform(bone.HeadPosition, Scene.ActiveObject.Transform);
+                    Vector3? boneAxis = _boneSelectTool?.AxisConstraint;
+                    GizmoRenderer.Draw(Camera, boneWorldPos, boneAxis);
+                }
+            }
         }
 
         ViewportPanel.End(gd);
