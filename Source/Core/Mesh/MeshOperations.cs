@@ -529,4 +529,51 @@ public static class MeshOperations
 
         return (newVerts, newFaces);
     }
+
+    /// <summary>
+    /// Slides selected vertices along adjacent edges by a factor (-1 to 1).
+    /// Each vertex moves toward the neighbor whose direction best aligns
+    /// (or anti-aligns) with the given slide direction.
+    /// </summary>
+    public static void EdgeSlide(HalfEdgeMesh mesh, List<Vertex> vertices, float factor, Vector3 slideDirection)
+    {
+        if (MathF.Abs(factor) < 1e-6f) return;
+
+        var selectedIds = new HashSet<int>(vertices.Select(v => v.Id));
+
+        foreach (var vertex in vertices)
+        {
+            // Find connected neighbors via outgoing half-edges
+            var edge = vertex.OutgoingEdge;
+            if (edge == null) continue;
+
+            Vertex bestNeighbor = null;
+            float bestDot = float.MinValue;
+
+            var current = edge;
+            do
+            {
+                var dest = current.Destination;
+                if (dest != null && !selectedIds.Contains(dest.Id))
+                {
+                    var dir = Vector3.Normalize(dest.Position - vertex.Position);
+                    float dot = factor > 0
+                        ? Vector3.Dot(dir, slideDirection)
+                        : -Vector3.Dot(dir, slideDirection);
+                    if (dot > bestDot)
+                    {
+                        bestDot = dot;
+                        bestNeighbor = dest;
+                    }
+                }
+                current = current.Twin?.Next;
+            } while (current != null && current != edge);
+
+            if (bestNeighbor != null)
+            {
+                var toNeighbor = bestNeighbor.Position - vertex.Position;
+                vertex.Position += toNeighbor * MathF.Abs(factor);
+            }
+        }
+    }
 }

@@ -55,24 +55,23 @@ public class TestInputManager : InputManager
         _previousScrollValue = _scrollValue;
         _previousGamepadButtons = new HashSet<Buttons>(_currentGamepadButtons);
 
-        // Double-tap bookkeeping for keys newly pressed this frame
-        foreach (var key in _currentKeys)
-        {
-            if (!_previousKeys.Contains(key))
-            {
-                if (_lastPressTime.TryGetValue(key, out double last))
-                    _prevPressTime[key] = last;
-                _lastPressTime[key] = _totalTime;
-            }
-        }
-
         _totalTime += elapsedSeconds;
         return this;
     }
 
     // ── Keyboard setup ─────────────────────────────────────────
 
-    public TestInputManager PressKey(Keys key) { _currentKeys.Add(key); return this; }
+    public TestInputManager PressKey(Keys key)
+    {
+        if (!_currentKeys.Contains(key))
+        {
+            if (_lastPressTime.TryGetValue(key, out double last))
+                _prevPressTime[key] = last;
+            _lastPressTime[key] = _totalTime;
+        }
+        _currentKeys.Add(key);
+        return this;
+    }
     public TestInputManager ReleaseKey(Keys key) { _currentKeys.Remove(key); return this; }
     public TestInputManager ReleaseAllKeys() { _currentKeys.Clear(); return this; }
 

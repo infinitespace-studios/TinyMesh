@@ -53,12 +53,12 @@ public class SelectToolInputTests
     }
 
     [Fact]
-    public void ShiftA_DeselectsAll()
+    public void AltA_DeselectsAll()
     {
         _selection.SelectAll(_mesh);
         Assert.True(_selection.HasSelection);
 
-        _input.PressKey(Keys.LeftShift);
+        _input.PressKey(Keys.LeftAlt);
         _input.PressKey(Keys.A);
         _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
 
@@ -66,11 +66,11 @@ public class SelectToolInputTests
     }
 
     [Fact]
-    public void RightShiftA_AlsoDeselectsAll()
+    public void RightAltA_AlsoDeselectsAll()
     {
         _selection.SelectAll(_mesh);
 
-        _input.PressKey(Keys.RightShift);
+        _input.PressKey(Keys.RightAlt);
         _input.PressKey(Keys.A);
         _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
 
@@ -150,10 +150,10 @@ public class SelectToolInputTests
 
         // Advance frame: A is now in previous too
         _input.NextFrame();
-        // Release A then press Shift+A for deselect
+        // Release A then press Alt+A for deselect
         _input.ReleaseKey(Keys.A);
         _input.NextFrame();
-        _input.PressKey(Keys.LeftShift);
+        _input.PressKey(Keys.LeftAlt);
         _input.PressKey(Keys.A);
         _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
 
