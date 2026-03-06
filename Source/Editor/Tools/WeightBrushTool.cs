@@ -33,19 +33,44 @@ public class WeightBrushTool : ITool
     private Viewport _viewport;
     private bool _isPainting;
 
+    /// <summary>Surface hit point for brush preview circle. Null if cursor not over mesh.</summary>
+    public Vector3? BrushCursorPosition { get; private set; }
+    /// <summary>Surface normal at brush cursor for orienting the preview circle.</summary>
+    public Vector3? BrushCursorNormal { get; private set; }
+
     public void SetViewport(Viewport viewport) => _viewport = viewport;
     public void OnActivate() => IsActive = true;
     public void OnDeactivate() { IsActive = false; _isPainting = false; }
 
     public void Update(InputManager input, Camera camera, SelectionManager selection, HalfEdgeMesh mesh, GameTime gameTime)
     {
-        if (mesh == null || ActiveBoneId < 0) return;
+        if (mesh == null || ActiveBoneId < 0)
+        {
+            BrushCursorPosition = null;
+            BrushCursorNormal = null;
+            return;
+        }
+
+        // Raycast every frame for brush preview cursor
+        var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
+        var hit = RayCaster.CastAgainstMesh(ray, mesh, Matrix.Identity, SelectionMode.Face);
+        if (hit.HasValue)
+        {
+            BrushCursorPosition = hit.Value.Point;
+            BrushCursorNormal = hit.Value.Normal;
+        }
+        else
+        {
+            BrushCursorPosition = null;
+            BrushCursorNormal = null;
+        }
 
         // Left mouse button for painting
         if (input.IsMouseButtonDown(MouseButton.Left))
         {
             _isPainting = true;
-            PaintAtCursor(input, camera, mesh);
+            if (hit.HasValue)
+                ApplyBrush(mesh, hit.Value.Point);
         }
         else
         {

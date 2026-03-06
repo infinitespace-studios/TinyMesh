@@ -721,6 +721,16 @@ public class EditorState : IDisposable
             int activeBoneId = _weightBrushTool?.ActiveBoneId ?? -1;
             if (activeBoneId >= 0)
                 WeightOverlayRenderer.Draw(Camera, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform, activeBoneId);
+
+            // Draw brush preview circle on mesh surface
+            if (_weightBrushTool.BrushCursorPosition.HasValue && _weightBrushTool.BrushCursorNormal.HasValue)
+            {
+                SelectionRenderer.DrawBrushPreview(gd, Camera,
+                    _weightBrushTool.BrushCursorPosition.Value,
+                    _weightBrushTool.BrushCursorNormal.Value,
+                    _weightBrushTool.Radius,
+                    Scene.ActiveObject.Transform);
+            }
         }
 
         // Draw armature bones

@@ -525,6 +525,53 @@ public class SelectionRenderer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Draws a circle on the mesh surface showing the weight brush radius.
+    /// </summary>
+    public void DrawBrushPreview(GraphicsDevice gd, Camera camera, Vector3 center, Vector3 normal, float radius, Matrix worldTransform)
+    {
+        _effect.World = worldTransform;
+        _effect.View = camera.View;
+        _effect.Projection = camera.Projection;
+
+        _vertices.Clear();
+        var color = new Color(Theme.HoverHighlight.X, Theme.HoverHighlight.Y, Theme.HoverHighlight.Z, 0.9f);
+
+        // Build circle perpendicular to surface normal
+        var up = MathF.Abs(Vector3.Dot(normal, Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
+        var tangent = Vector3.Normalize(Vector3.Cross(up, normal));
+        var bitangent = Vector3.Cross(normal, tangent);
+
+        const int segments = 32;
+        for (int i = 0; i < segments; i++)
+        {
+            float angle0 = MathHelper.TwoPi * i / segments;
+            float angle1 = MathHelper.TwoPi * (i + 1) / segments;
+
+            var p0 = center + (tangent * MathF.Cos(angle0) + bitangent * MathF.Sin(angle0)) * radius;
+            var p1 = center + (tangent * MathF.Cos(angle1) + bitangent * MathF.Sin(angle1)) * radius;
+
+            _vertices.Add(new VertexPositionColor(p0, color));
+            _vertices.Add(new VertexPositionColor(p1, color));
+        }
+
+        gd.DepthStencilState = DepthStencilState.DepthRead;
+        gd.RasterizerState = WireRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, _vertices.Count / 2);
+        }
+
+        gd.BlendState = BlendState.Opaque;
+        gd.DepthStencilState = DepthStencilState.Default;
+    }
+
     private void EnsureArraySize<T>(ref T[] array, int needed)
     {
         if (array.Length < needed) array = new T[needed];

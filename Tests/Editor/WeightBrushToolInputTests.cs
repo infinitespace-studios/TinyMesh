@@ -185,4 +185,41 @@ public class WeightBrushToolInputTests
         _tool.OnDeactivate();
         Assert.False(_tool.IsActive);
     }
+
+    // ── Brush cursor preview ──────────────────────────────────
+
+    [Fact]
+    public void BrushCursor_NullWhenNoBoneSelected()
+    {
+        _tool.ActiveBoneId = -1;
+        _input.SetMousePosition(400, 300);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        Assert.Null(_tool.BrushCursorPosition);
+        Assert.Null(_tool.BrushCursorNormal);
+    }
+
+    [Fact]
+    public void BrushCursor_SetWhenOverMesh()
+    {
+        _tool.ActiveBoneId = 0;
+        // Point camera at cube center; screen center should hit the cube
+        _input.SetMousePosition(400, 300);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        Assert.NotNull(_tool.BrushCursorPosition);
+        Assert.NotNull(_tool.BrushCursorNormal);
+    }
+
+    [Fact]
+    public void BrushCursor_NullWhenNotOverMesh()
+    {
+        _tool.ActiveBoneId = 0;
+        // Far corner of screen shouldn't hit the cube
+        _input.SetMousePosition(0, 0);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        Assert.Null(_tool.BrushCursorPosition);
+        Assert.Null(_tool.BrushCursorNormal);
+    }
 }
