@@ -13,6 +13,7 @@ public class BoneRenderer : IDisposable
 
     private static readonly Color BoneColor = new Color(200, 200, 200);
     private static readonly Color SelectedBoneColor = new Color(100, 200, 255);
+    private static readonly Color HoveredBoneColor = new Color(251, 191, 36);  // Theme.HoverHighlight yellow
     private static readonly Color JointColor = new Color(255, 180, 50);
 
     private readonly List<VertexPositionColor> _vertices = new();
@@ -28,7 +29,7 @@ public class BoneRenderer : IDisposable
         };
     }
 
-    public void Draw(Camera camera, Armature armature, Matrix worldTransform, int selectedBoneId = -1)
+    public void Draw(Camera camera, Armature armature, Matrix worldTransform, int selectedBoneId = -1, int hoveredBoneId = -1)
     {
         if (armature == null || armature.Bones.Count == 0) return;
 
@@ -47,11 +48,25 @@ public class BoneRenderer : IDisposable
 
         foreach (var bone in armature.Bones)
         {
-            var color = bone.Id == selectedBoneId ? SelectedBoneColor : BoneColor;
+            Color color;
+            if (bone.Id == selectedBoneId)
+                color = SelectedBoneColor;
+            else if (bone.Id == hoveredBoneId)
+                color = HoveredBoneColor;
+            else
+                color = BoneColor;
+
             BuildOctahedralBone(_vertices, bone.HeadPosition, bone.TailPosition, color);
 
             // Draw joint sphere indicator (small cross at head)
-            var jointCol = bone.Id == selectedBoneId ? SelectedBoneColor : JointColor;
+            Color jointCol;
+            if (bone.Id == selectedBoneId)
+                jointCol = SelectedBoneColor;
+            else if (bone.Id == hoveredBoneId)
+                jointCol = HoveredBoneColor;
+            else
+                jointCol = JointColor;
+
             float jointSize = bone.Length * 0.1f;
             if (jointSize < 0.02f) jointSize = 0.02f;
             var head = bone.HeadPosition;

@@ -26,6 +26,7 @@ public class BoneSelectTool : ITool
 
     private Viewport _viewport;
     public int SelectedBoneId { get; set; } = -1;
+    public int HoveredBoneId { get; set; } = -1;
 
     // Transform state
     public bool IsTransforming { get; private set; }
@@ -65,41 +66,47 @@ public class BoneSelectTool : ITool
     /// </summary>
     public void UpdateWithArmature(InputManager input, Camera camera, Armature armature, Matrix worldTransform)
     {
-        if (armature == null || armature.Bones.Count == 0) return;
-
-        if (input.IsMouseButtonPressed(MouseButton.Left))
+        if (armature == null || armature.Bones.Count == 0)
         {
-            var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
+            HoveredBoneId = -1;
+            return;
+        }
 
-            // Transform ray to local space
-            var invWorld = Matrix.Invert(worldTransform);
-            var localOrigin = Vector3.Transform(ray.Origin, invWorld);
-            var localDir = Vector3.TransformNormal(ray.Direction, invWorld);
-            if (localDir.LengthSquared() > 0f)
-                localDir.Normalize();
+        // Raycast every frame for hover preview
+        var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
 
-            float closestDist = float.MaxValue;
-            int closestBoneId = -1;
+        var invWorld = Matrix.Invert(worldTransform);
+        var localOrigin = Vector3.Transform(ray.Origin, invWorld);
+        var localDir = Vector3.TransformNormal(ray.Direction, invWorld);
+        if (localDir.LengthSquared() > 0f)
+            localDir.Normalize();
 
-            foreach (var bone in armature.Bones)
+        float closestDist = float.MaxValue;
+        int closestBoneId = -1;
+
+        foreach (var bone in armature.Bones)
+        {
+            float dist = RayBoneDistance(localOrigin, localDir, bone);
+            float threshold = bone.Length * 0.15f;
+            if (threshold < 0.05f) threshold = 0.05f;
+
+            if (dist < threshold)
             {
-                float dist = RayBoneDistance(localOrigin, localDir, bone);
-                float threshold = bone.Length * 0.15f;
-                if (threshold < 0.05f) threshold = 0.05f;
-
-                if (dist < threshold && dist < closestDist)
+                var boneCenter = (bone.HeadPosition + bone.TailPosition) * 0.5f;
+                float rayT = Vector3.Dot(boneCenter - localOrigin, localDir);
+                if (rayT > 0f && rayT < closestDist)
                 {
-                    // Use ray parameter for depth sorting
-                    var boneCenter = (bone.HeadPosition + bone.TailPosition) * 0.5f;
-                    float rayT = Vector3.Dot(boneCenter - localOrigin, localDir);
-                    if (rayT > 0f && rayT < closestDist)
-                    {
-                        closestDist = rayT;
-                        closestBoneId = bone.Id;
-                    }
+                    closestDist = rayT;
+                    closestBoneId = bone.Id;
                 }
             }
+        }
 
+        HoveredBoneId = closestBoneId;
+
+        // Select on click
+        if (input.IsMouseButtonPressed(MouseButton.Left))
+        {
             SelectedBoneId = closestBoneId;
         }
     }

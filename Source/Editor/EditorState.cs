@@ -685,7 +685,7 @@ public class EditorState : IDisposable
         // Draw armature bones
         if (Scene.ActiveObject?.Armature != null)
         {
-            BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId);
+            BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId, _boneSelectTool.HoveredBoneId);
 
             // Draw transform gizmo at selected bone in Pose mode
             if (CurrentMode == EditorMode.Pose && SelectedBoneId >= 0)
