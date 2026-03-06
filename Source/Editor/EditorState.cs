@@ -286,8 +286,12 @@ public class EditorState : IDisposable
             }
 
             // Z (no modifiers): cycle display mode Solid → XRay → Wireframe → Solid
+            bool anyToolTransforming = _objectTransformMode != ObjectTransformMode.None
+                || _moveTool.IsTransforming || _rotateTool.IsTransforming
+                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming
+                || _boneEditTool.IsTransforming || _boneSelectTool.IsTransforming;
             if (!ctrlHeld && !shiftHeld && InputManager.IsKeyPressed(Keys.Z)
-                && _objectTransformMode == ObjectTransformMode.None)
+                && !anyToolTransforming)
             {
                 DisplayMode = DisplayMode switch
                 {
