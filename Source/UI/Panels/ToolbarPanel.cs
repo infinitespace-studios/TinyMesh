@@ -29,8 +29,10 @@ public static class ToolbarPanel
             () => editorState.SetEditMode(EditMode.Edge));
         ToolButton("F", "Face (3)", editorState.CurrentEditMode == EditMode.Face && editorState.CurrentMode == EditorMode.Edit,
             () => editorState.SetEditMode(EditMode.Face));
-        ToolButton("P", "Pose", editorState.CurrentMode == EditorMode.Pose,
+        ToolButton("P", "Pose (Ctrl+Tab)", editorState.CurrentMode == EditorMode.Pose,
             () => editorState.CurrentMode = EditorMode.Pose);
+        ToolButton("W", "Weight Paint (Ctrl+Shift+Tab)", editorState.CurrentMode == EditorMode.WeightPaint,
+            () => editorState.CurrentMode = EditorMode.WeightPaint);
         ToolButton("A", "Animate", editorState.CurrentMode == EditorMode.Animate,
             () => editorState.CurrentMode = EditorMode.Animate);
 

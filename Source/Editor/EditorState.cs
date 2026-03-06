@@ -241,18 +241,40 @@ public class EditorState : IDisposable
                     MeshRenderer.MarkDirty(Scene.ActiveObject);
             }
 
-            // Tab: cycle modes (Object → Edit → Object; Pose/WeightPaint → Object)
+            // Tab: cycle modes
+            // Plain Tab: Object → Edit → Pose (if armature) → Object
+            // Ctrl+Tab: jump to Pose mode (if armature exists)
+            // Ctrl+Shift+Tab: jump to WeightPaint mode (if armature + mesh exist)
             if (InputManager.IsKeyPressed(Keys.Tab))
             {
-                CurrentMode = CurrentMode switch
+                if (ctrlHeld && shiftHeld)
                 {
-                    EditorMode.Object => EditorMode.Edit,
-                    EditorMode.Edit => EditorMode.Object,
-                    EditorMode.Pose => EditorMode.Object,
-                    EditorMode.WeightPaint => EditorMode.Object,
-                    EditorMode.Animate => EditorMode.Object,
-                    _ => EditorMode.Object
-                };
+                    // Ctrl+Shift+Tab → WeightPaint (if armature + mesh)
+                    if (Scene.ActiveObject?.Armature != null && Scene.ActiveObject?.Mesh != null)
+                        CurrentMode = CurrentMode == EditorMode.WeightPaint ? EditorMode.Object : EditorMode.WeightPaint;
+                }
+                else if (ctrlHeld)
+                {
+                    // Ctrl+Tab → Pose (if armature)
+                    if (Scene.ActiveObject?.Armature != null)
+                        CurrentMode = CurrentMode == EditorMode.Pose ? EditorMode.Object : EditorMode.Pose;
+                }
+                else
+                {
+                    // Plain Tab: smarter cycling
+                    bool hasArmature = Scene.ActiveObject?.Armature != null;
+                    CurrentMode = CurrentMode switch
+                    {
+                        EditorMode.Object => EditorMode.Edit,
+                        EditorMode.Edit when hasArmature => EditorMode.Pose,
+                        EditorMode.Edit => EditorMode.Object,
+                        EditorMode.Pose => EditorMode.Object,
+                        EditorMode.WeightPaint => EditorMode.Object,
+                        EditorMode.Animate => EditorMode.Object,
+                        _ => EditorMode.Object
+                    };
+                }
+
                 if (CurrentMode == EditorMode.Object)
                     SelectionManager.DeselectAll();
             }
