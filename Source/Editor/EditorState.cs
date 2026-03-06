@@ -25,6 +25,7 @@ public enum EditorMode
 {
     Object,
     Edit,
+    ArmatureEdit,
     Pose,
     WeightPaint,
     Animate
@@ -103,6 +104,7 @@ public class EditorState : IDisposable
 
     public WeightBrushTool WeightBrushTool => _weightBrushTool;
     private BoneSelectTool _boneSelectTool;
+    private BoneEditTool _boneEditTool;
 
     public int SelectedBoneId
     {
@@ -159,6 +161,7 @@ public class EditorState : IDisposable
         _loopCutTool = new LoopCutTool(CommandStack);
         _slideTool = new SlideTool();
         _boneSelectTool = new BoneSelectTool();
+        _boneEditTool = new BoneEditTool();
         _weightBrushTool = new WeightBrushTool();
 
         // Wire mesh-modified callbacks
@@ -174,6 +177,7 @@ public class EditorState : IDisposable
         _loopCutTool.OnMeshModified = markDirty;
         _slideTool.OnMeshModified = markDirty;
         _boneSelectTool.OnPoseModified = markDirty;
+        _boneEditTool.OnArmatureModified = markDirty;
 
         Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool });
         ActivateTool(_selectTool);
@@ -266,8 +270,10 @@ public class EditorState : IDisposable
                     CurrentMode = CurrentMode switch
                     {
                         EditorMode.Object => EditorMode.Edit,
-                        EditorMode.Edit when hasArmature => EditorMode.Pose,
+                        EditorMode.Edit when hasArmature => EditorMode.ArmatureEdit,
                         EditorMode.Edit => EditorMode.Object,
+                        EditorMode.ArmatureEdit when hasArmature => EditorMode.Pose,
+                        EditorMode.ArmatureEdit => EditorMode.Object,
                         EditorMode.Pose => EditorMode.Object,
                         EditorMode.WeightPaint => EditorMode.Object,
                         EditorMode.Animate => EditorMode.Object,
@@ -296,8 +302,8 @@ public class EditorState : IDisposable
         // Auto-switch display mode on editor mode transitions
         if (CurrentMode != _previousMode)
         {
-            bool enteringOverlay = CurrentMode is EditorMode.Pose or EditorMode.WeightPaint;
-            bool leavingOverlay = _previousMode is EditorMode.Pose or EditorMode.WeightPaint;
+            bool enteringOverlay = CurrentMode is EditorMode.ArmatureEdit or EditorMode.Pose or EditorMode.WeightPaint;
+            bool leavingOverlay = _previousMode is EditorMode.ArmatureEdit or EditorMode.Pose or EditorMode.WeightPaint;
 
             if (enteringOverlay && DisplayMode == MeshDisplayMode.Solid)
                 DisplayMode = MeshDisplayMode.XRay;
@@ -314,6 +320,9 @@ public class EditorState : IDisposable
                 break;
             case EditorMode.Edit:
                 UpdateEditMode(gameTime, keyboardFree, mouseFree);
+                break;
+            case EditorMode.ArmatureEdit:
+                UpdateArmatureEditMode(gameTime, keyboardFree, mouseFree);
                 break;
             case EditorMode.Pose:
                 UpdatePoseMode(gameTime, keyboardFree, mouseFree);
@@ -496,6 +505,16 @@ public class EditorState : IDisposable
         {
             Scene.DeselectAll();
         }
+    }
+
+    private void UpdateArmatureEditMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
+    {
+        var active = Scene.ActiveObject;
+        if (active?.Armature == null) return;
+
+        var vp = ViewportPanel.GetViewport();
+        _boneEditTool.SetViewport(vp);
+        _boneEditTool.Update(InputManager, Camera, active.Armature, active.Transform);
     }
 
     private void UpdatePoseMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
