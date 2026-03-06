@@ -21,7 +21,7 @@ public enum SelectionMode
 public static class RayCaster
 {
     private const float VertexRadiusFactor = 0.025f;
-    private const float EdgeScreenThreshold = 0.03f;
+    private const float EdgeScreenThreshold = 0.015f;
 
     public static Ray ScreenToWorldRay(Vector2 screenPos, Matrix view, Matrix projection, Viewport viewport)
     {
@@ -157,7 +157,11 @@ public static class RayCaster
                 localRay, he.Origin.Position, dest.Position,
                 out float rayT, out var closestOnSeg);
 
-            if (dist < EdgeScreenThreshold * 10f && rayT > 0f && rayT < closestDist)
+            // Scale threshold by distance from camera so it acts as a
+            // consistent screen-space tolerance regardless of zoom level.
+            float depthThreshold = EdgeScreenThreshold * MathF.Max(rayT, 1f);
+
+            if (dist < depthThreshold && rayT > 0f && rayT < closestDist)
             {
                 closestDist = rayT;
                 var worldPoint = Vector3.Transform(closestOnSeg, worldTransform);
