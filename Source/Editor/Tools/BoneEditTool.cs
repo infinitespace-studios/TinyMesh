@@ -33,6 +33,8 @@ public class BoneEditTool : ITool
 
     private Vector3 _startPosition;
     private Vector2 _startMousePos;
+    private bool _isExtruding;
+    private Bone _extrudedBone;
 
     /// <summary>Callback when bone positions are modified.</summary>
     public Action OnArmatureModified { get; set; }
@@ -97,6 +99,34 @@ public class BoneEditTool : ITool
                 _startPosition = IsTailSelected ? bone.TailPosition : bone.HeadPosition;
                 _startMousePos = input.MousePosition;
                 IsTransforming = true;
+                _isExtruding = false;
+                _extrudedBone = null;
+                AxisConstraint = null;
+            }
+        }
+
+        // E key: extrude new bone from selected tail
+        if (input.IsKeyPressed(Keys.E) && SelectedBoneId >= 0 && IsTailSelected && !IsTransforming)
+        {
+            var parentBone = armature.FindBone(SelectedBoneId);
+            if (parentBone != null)
+            {
+                var tailPos = parentBone.TailPosition;
+                var dir = Vector3.Normalize(parentBone.TailPosition - parentBone.HeadPosition);
+                var newTail = tailPos + dir * parentBone.Length;
+
+                string newName = parentBone.Name + ".001";
+                var newBone = armature.AddBone(newName, tailPos, newTail, parentBone);
+                armature.ComputeBindMatrices();
+
+                // Enter grab mode on new bone's tail
+                SelectedBoneId = newBone.Id;
+                IsTailSelected = true;
+                _startPosition = newTail;
+                _startMousePos = input.MousePosition;
+                IsTransforming = true;
+                _isExtruding = true;
+                _extrudedBone = newBone;
                 AxisConstraint = null;
             }
         }
@@ -234,6 +264,8 @@ public class BoneEditTool : ITool
     private void ConfirmTransform(Armature armature)
     {
         IsTransforming = false;
+        _isExtruding = false;
+        _extrudedBone = null;
         AxisConstraint = null;
         armature.ComputeBindMatrices();
         OnArmatureModified?.Invoke();
@@ -241,19 +273,30 @@ public class BoneEditTool : ITool
 
     private void CancelTransform(Armature armature)
     {
-        var bone = armature.FindBone(SelectedBoneId);
-        if (bone != null)
+        if (_isExtruding && _extrudedBone != null)
         {
-            if (IsTailSelected)
-                bone.TailPosition = _startPosition;
-            else
-                bone.HeadPosition = _startPosition;
-
-            armature.ComputeBindMatrices();
-            OnArmatureModified?.Invoke();
+            // Remove the extruded bone entirely
+            armature.RemoveBone(_extrudedBone);
+            SelectedBoneId = _extrudedBone.Parent?.Id ?? -1;
+            IsTailSelected = true;
+            _extrudedBone = null;
+        }
+        else
+        {
+            var bone = armature.FindBone(SelectedBoneId);
+            if (bone != null)
+            {
+                if (IsTailSelected)
+                    bone.TailPosition = _startPosition;
+                else
+                    bone.HeadPosition = _startPosition;
+            }
         }
 
+        armature.ComputeBindMatrices();
+        OnArmatureModified?.Invoke();
         IsTransforming = false;
+        _isExtruding = false;
         AxisConstraint = null;
     }
 
