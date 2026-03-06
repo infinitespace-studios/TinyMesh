@@ -39,32 +39,39 @@ public class SelectTool : ITool
             return;
         }
 
+        // Raycast every frame for hover preview
+        var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
+        var hit = RayCaster.CastAgainstMesh(ray, mesh, WorldTransform, selection.CurrentMode);
+
+        if (hit.HasValue)
+        {
+            int id = selection.CurrentMode switch
+            {
+                SelectionMode.Vertex => hit.Value.VertexIndex,
+                SelectionMode.Edge => hit.Value.EdgeIndex,
+                SelectionMode.Face => hit.Value.FaceIndex,
+                _ => -1
+            };
+            selection.HoveredElementId = id >= 0 ? id : null;
+        }
+        else
+        {
+            selection.HoveredElementId = null;
+        }
+
         // Left click: pick
         if (input.IsMouseButtonPressed(MouseButton.Left))
         {
-            var ray = RayCaster.ScreenToWorldRay(input.MousePosition, camera.View, camera.Projection, _viewport);
-            var hit = RayCaster.CastAgainstMesh(ray, mesh, WorldTransform, selection.CurrentMode);
-
-            if (hit.HasValue)
+            if (hit.HasValue && selection.HoveredElementId.HasValue)
             {
-                int id = selection.CurrentMode switch
+                int id = selection.HoveredElementId.Value;
+                bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
+                if (shift)
+                    selection.ToggleSelect(id);
+                else
                 {
-                    SelectionMode.Vertex => hit.Value.VertexIndex,
-                    SelectionMode.Edge => hit.Value.EdgeIndex,
-                    SelectionMode.Face => hit.Value.FaceIndex,
-                    _ => -1
-                };
-
-                if (id >= 0)
-                {
-                    bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
-                    if (shift)
-                        selection.ToggleSelect(id);
-                    else
-                    {
-                        selection.DeselectAll();
-                        selection.Select(id);
-                    }
+                    selection.DeselectAll();
+                    selection.Select(id);
                 }
             }
             else

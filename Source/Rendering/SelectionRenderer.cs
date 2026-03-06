@@ -57,6 +57,9 @@ public class SelectionRenderer : IDisposable
         // Always draw mode indicators for the active mesh in edit mode
         DrawModeIndicators(gd, camera, selection, mesh);
 
+        // Draw hover preview before selection so selection draws on top
+        DrawHoverPreview(gd, camera, selection, mesh);
+
         if (!selection.HasSelection) return;
 
         // Draw selected faces as translucent overlay
@@ -67,6 +70,142 @@ public class SelectionRenderer : IDisposable
 
         // Draw selected vertices as white dots
         DrawSelectedVertices(gd, camera, selection, mesh);
+    }
+
+    /// <summary>
+    /// Draws a subtle highlight on the element under the mouse cursor.
+    /// Uses Theme.HoverHighlight (yellow, low alpha) to distinguish from selection.
+    /// </summary>
+    private void DrawHoverPreview(GraphicsDevice gd, Camera camera, SelectionManager selection, HalfEdgeMesh mesh)
+    {
+        if (!selection.HoveredElementId.HasValue) return;
+        int id = selection.HoveredElementId.Value;
+
+        // Don't draw hover on already-selected elements
+        if (selection.IsSelected(id)) return;
+
+        switch (selection.CurrentMode)
+        {
+            case SelectionMode.Vertex:
+                DrawHoveredVertex(gd, camera, mesh, id);
+                break;
+            case SelectionMode.Edge:
+                DrawHoveredEdge(gd, mesh, id);
+                break;
+            case SelectionMode.Face:
+                DrawHoveredFace(gd, mesh, id);
+                break;
+        }
+    }
+
+    private void DrawHoveredVertex(GraphicsDevice gd, Camera camera, HalfEdgeMesh mesh, int vertexId)
+    {
+        var vertex = mesh.Vertices.FirstOrDefault(v => v.Id == vertexId);
+        if (vertex == null) return;
+
+        _vertices.Clear();
+        var color = new Color(Theme.HoverHighlight.X, Theme.HoverHighlight.Y, Theme.HoverHighlight.Z, 0.9f);
+
+        float dotSize = 0.04f * MathHelper.Clamp(camera.Distance * 0.1f, 0.5f, 3.0f);
+        Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+        Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+        Vector3 up = Vector3.Cross(right, forward);
+
+        var p = vertex.Position;
+        var r = right * dotSize;
+        var u = up * dotSize;
+
+        _vertices.Add(new VertexPositionColor(p - r - u, color));
+        _vertices.Add(new VertexPositionColor(p + r - u, color));
+        _vertices.Add(new VertexPositionColor(p + r + u, color));
+        _vertices.Add(new VertexPositionColor(p - r - u, color));
+        _vertices.Add(new VertexPositionColor(p + r + u, color));
+        _vertices.Add(new VertexPositionColor(p - r + u, color));
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = NoCullRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserPrimitives(PrimitiveType.TriangleList, _vertexArray, 0, _vertices.Count / 3);
+        }
+
+        gd.BlendState = BlendState.Opaque;
+    }
+
+    private void DrawHoveredEdge(GraphicsDevice gd, HalfEdgeMesh mesh, int edgeId)
+    {
+        var he = mesh.HalfEdges.FirstOrDefault(e => e.Id == edgeId);
+        if (he?.Destination == null) return;
+
+        _vertices.Clear();
+        var color = new Color(Theme.HoverHighlight.X, Theme.HoverHighlight.Y, Theme.HoverHighlight.Z, 0.9f);
+
+        _vertices.Add(new VertexPositionColor(he.Origin.Position, color));
+        _vertices.Add(new VertexPositionColor(he.Destination.Position, color));
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.RasterizerState = WireRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserPrimitives(PrimitiveType.LineList, _vertexArray, 0, 1);
+        }
+
+        gd.BlendState = BlendState.Opaque;
+    }
+
+    private void DrawHoveredFace(GraphicsDevice gd, HalfEdgeMesh mesh, int faceId)
+    {
+        var face = mesh.Faces.FirstOrDefault(f => f.Id == faceId);
+        if (face == null) return;
+
+        _vertices.Clear();
+        _indices.Clear();
+        var color = new Color(Theme.HoverHighlight.X, Theme.HoverHighlight.Y, Theme.HoverHighlight.Z, Theme.HoverHighlight.W);
+
+        int count = face.VertexCount;
+        if (count < 3) return;
+
+        foreach (var v in face.GetVertices())
+            _vertices.Add(new VertexPositionColor(v.Position, color));
+
+        for (int i = 1; i < count - 1; i++)
+        {
+            _indices.Add(0);
+            _indices.Add((short)i);
+            _indices.Add((short)(i + 1));
+        }
+
+        gd.DepthStencilState = DepthStencilState.DepthRead;
+        gd.RasterizerState = NoCullRasterizer;
+        gd.BlendState = BlendState.AlphaBlend;
+
+        EnsureArraySize(ref _vertexArray, _vertices.Count);
+        _vertices.CopyTo(_vertexArray);
+        EnsureArraySize(ref _indexArray, _indices.Count);
+        _indices.CopyTo(_indexArray);
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserIndexedPrimitives(PrimitiveType.TriangleList,
+                _vertexArray, 0, _vertices.Count,
+                _indexArray, 0, _indices.Count / 3);
+        }
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.BlendState = BlendState.Opaque;
     }
 
     /// <summary>

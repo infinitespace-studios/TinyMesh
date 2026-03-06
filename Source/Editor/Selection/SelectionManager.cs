@@ -12,6 +12,9 @@ public class SelectionManager
     public HashSet<int> SelectedEdgeIds { get; } = new();
     public HashSet<int> SelectedFaceIds { get; } = new();
 
+    /// <summary>Element currently under the mouse cursor (preview before click).</summary>
+    public int? HoveredElementId { get; set; }
+
     public bool HasSelection => ActiveSet.Count > 0;
 
     private HashSet<int> ActiveSet => CurrentMode switch
