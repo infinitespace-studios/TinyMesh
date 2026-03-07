@@ -591,6 +591,8 @@ public static class MeshOperations
         // Normalize edge set: store as unordered pairs (minId, maxId) and pick canonical half-edge
         var edgeSet = new HashSet<(int, int)>();
         var canonicalEdges = new List<HalfEdge>();
+        // Pre-capture edge data (vertex + face IDs) before any topology changes
+        var edgeData = new List<(int aId, int bId, int f1Id, int f2Id)>();
         foreach (var he in edges)
         {
             if (he.Face == null || he.Twin == null || he.Twin.Face == null)
@@ -598,7 +600,10 @@ public static class MeshOperations
             int a = System.Math.Min(he.Origin.Id, he.Destination.Id);
             int b = System.Math.Max(he.Origin.Id, he.Destination.Id);
             if (edgeSet.Add((a, b)))
+            {
                 canonicalEdges.Add(he);
+                edgeData.Add((he.Origin.Id, he.Destination.Id, he.Face.Id, he.Twin.Face.Id));
+            }
         }
         if (canonicalEdges.Count == 0) return bevelFaces;
 
@@ -743,16 +748,10 @@ public static class MeshOperations
             }
         }
 
-        // Create bevel face for each beveled edge
-        // The bevel quad connects: splitA_face1, splitB_face1, splitB_face2, splitA_face2
-        // Winding order must be consistent.
-        foreach (var he in canonicalEdges)
+        // Create bevel face for each beveled edge using pre-captured edge data
+        // (canonicalEdges half-edge objects are stale after face removal)
+        foreach (var (aId, bId, f1Id, f2Id) in edgeData)
         {
-            int aId = he.Origin.Id;
-            int bId = he.Destination.Id;
-            int f1Id = he.Face.Id;
-            int f2Id = he.Twin.Face.Id;
-
             // Get the 4 split vertices
             if (!splitVertexMap.TryGetValue((aId, f1Id), out var a1)) continue;
             if (!splitVertexMap.TryGetValue((bId, f1Id), out var b1)) continue;
@@ -760,9 +759,6 @@ public static class MeshOperations
             if (!splitVertexMap.TryGetValue((aId, f2Id), out var a2)) continue;
 
             // Create bevel quad: a1 → a2 → b2 → b1
-            // Winding: looking from outside, the bevel face should face outward.
-            // The original half-edge went from A→B on face1.
-            // Split vertices: a1 is on face1 side, a2 is on face2 side.
             var bevelFace = mesh.AddFace(a1, a2, b2, b1);
             bevelFaces.Add(bevelFace);
         }
