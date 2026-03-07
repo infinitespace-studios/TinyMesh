@@ -147,6 +147,20 @@ public class BevelTests
         Assert.True(mesh.IsManifold(), "Cube with multiple edges beveled should remain manifold");
     }
 
+    [Fact]
+    public void BevelEdges_CubeSingleEdge_CreatesCornerFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var edge = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
+
+        // A single edge bevel on a cube should create: 1 bevel quad + 2 corner triangles
+        // (one at each endpoint, since each cube vertex touches 3 faces)
+        Assert.True(bevelFaces.Count >= 3, $"Expected ≥3 bevel faces (1 strip + 2 corners), got {bevelFaces.Count}");
+        Assert.True(mesh.IsManifold(), "Cube should remain manifold with corner faces");
+    }
+
     // ── Multiple edges ─────────────────────────────────────────────
 
     [Fact]

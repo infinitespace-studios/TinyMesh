@@ -763,57 +763,78 @@ public static class MeshOperations
             bevelFaces.Add(bevelFace);
         }
 
-        // Create corner faces where multiple beveled edges meet at a vertex
-        foreach (var (vertId, bevelEdgeList) in vertexBevelEdges)
+        // Create corner faces to fill gaps at bevel vertices.
+        // Any bevel vertex split into 3+ copies needs a corner face to close the mesh.
+        // (Previously only ran when ≥2 edges met, but even 1 edge on a cube corner
+        // splits the vertex into 3 copies — one per face — leaving a triangular gap.)
+        foreach (var vertId in bevelVertexOthers.Keys)
         {
-            if (bevelEdgeList.Count < 2) continue;
-
-            // Collect all split vertices for this original vertex, ordered around the vertex
+            // Collect all split vertices for this original vertex
             var cornerVerts = new List<Vertex>();
             var addedIds = new HashSet<int>();
 
-            // Gather all split vertices for this vertex across all affected faces
             foreach (var (faceId, _) in faceSnapshots)
             {
                 if (splitVertexMap.TryGetValue((vertId, faceId), out var sv) && addedIds.Add(sv.Id))
                     cornerVerts.Add(sv);
             }
 
-            // Also gather split vertices used in bevel faces
-            // These are the same vertices, so cornerVerts should already have them
+            if (cornerVerts.Count < 3) continue;
 
-            if (cornerVerts.Count >= 3)
+            // Sort vertices angularly around the original vertex position
+            // Use the average of split positions as center (original vertex may be orphaned)
+            Vector3 center = cornerVerts.Aggregate(Vector3.Zero,
+                (s, v) => s + v.Position) / cornerVerts.Count;
+
+            // At zero amount, all split vertices are at the same position.
+            // Skip corner face creation since it would be degenerate.
+            float maxSpread = 0;
+            foreach (var cv in cornerVerts)
+                maxSpread = MathF.Max(maxSpread, (cv.Position - center).LengthSquared());
+            if (maxSpread < 1e-10f) continue;
+
+            // Compute a reference plane from the first two distinct offsets
+            var toFirst = cornerVerts[0].Position - center;
+            if (toFirst.LengthSquared() > 1e-12f)
+                toFirst = Vector3.Normalize(toFirst);
+            else
+                toFirst = Vector3.UnitX;
+
+            Vector3 toSecond = Vector3.UnitY;
+            for (int i = 1; i < cornerVerts.Count; i++)
             {
-                // Sort vertices angularly around the original vertex position
-                var origVert = mesh.Vertices.FirstOrDefault(v => v.Id == vertId);
-                Vector3 center = origVert?.Position ?? cornerVerts.Aggregate(Vector3.Zero,
-                    (s, v) => s + v.Position) / cornerVerts.Count;
-
-                // Compute a reference plane
-                var toFirst = Vector3.Normalize(cornerVerts[0].Position - center);
-                // Use cross product of first two offsets as normal
-                var toSecond = cornerVerts.Count > 1
-                    ? Vector3.Normalize(cornerVerts[1].Position - center) : Vector3.UnitY;
-                var normal = Vector3.Cross(toFirst, toSecond);
-                if (normal.LengthSquared() < 1e-12f)
-                    normal = Vector3.UnitZ;
-                else
-                    normal = Vector3.Normalize(normal);
-                var tangent = toFirst;
-                var bitangent = Vector3.Cross(normal, tangent);
-
-                cornerVerts.Sort((a, b) =>
+                var candidate = cornerVerts[i].Position - center;
+                if (candidate.LengthSquared() > 1e-12f)
                 {
-                    var da = a.Position - center;
-                    var db = b.Position - center;
-                    float angleA = MathF.Atan2(Vector3.Dot(da, bitangent), Vector3.Dot(da, tangent));
-                    float angleB = MathF.Atan2(Vector3.Dot(db, bitangent), Vector3.Dot(db, tangent));
-                    return angleA.CompareTo(angleB);
-                });
-
-                var cornerFace = mesh.AddFace(cornerVerts.ToArray());
-                bevelFaces.Add(cornerFace);
+                    candidate = Vector3.Normalize(candidate);
+                    var cross = Vector3.Cross(toFirst, candidate);
+                    if (cross.LengthSquared() > 1e-12f)
+                    {
+                        toSecond = candidate;
+                        break;
+                    }
+                }
             }
+
+            var normal = Vector3.Cross(toFirst, toSecond);
+            if (normal.LengthSquared() < 1e-12f)
+                normal = Vector3.UnitZ;
+            else
+                normal = Vector3.Normalize(normal);
+            var tangent = toFirst;
+            var bitangent = Vector3.Cross(normal, tangent);
+
+            cornerVerts.Sort((a, b) =>
+            {
+                var da = a.Position - center;
+                var db = b.Position - center;
+                float angleA = MathF.Atan2(Vector3.Dot(da, bitangent), Vector3.Dot(da, tangent));
+                float angleB = MathF.Atan2(Vector3.Dot(db, bitangent), Vector3.Dot(db, tangent));
+                return angleA.CompareTo(angleB);
+            });
+
+            var cornerFace = mesh.AddFace(cornerVerts.ToArray());
+            bevelFaces.Add(cornerFace);
         }
 
         // Clean up any orphaned original vertices that were fully split
