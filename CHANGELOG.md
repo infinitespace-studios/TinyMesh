@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- "Origin to Geometry Center" now visually updates the viewport (missing MarkDirty call)
+- "Origin to World Origin" now correctly moves the object origin to world (0,0,0), offsetting vertices so the mesh stays in place
+
 ### Added
 - FileDialog utility (ImGui-based file browser for Open/Save/Export)
 - File menu fully wired: New, Open (.tmesh/.obj/.gltf/.glb), Save, Save As, Export OBJ, Export glTF, Quit

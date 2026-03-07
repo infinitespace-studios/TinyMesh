@@ -134,13 +134,39 @@ public static class PropertiesPanel
                         * Microsoft.Xna.Framework.Matrix.CreateRotationY(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Y))
                         * Microsoft.Xna.Framework.Matrix.CreateRotationZ(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Z)));
                     obj.UpdateTransformFromComponents();
+                    editorState.MeshRenderer.MarkDirty(obj);
                 }
             }
 
-            if (ImGui.Button("Origin to World Origin"))
+            if (ImGui.Button("Origin to World Origin") && obj.Mesh != null)
             {
-                obj.PivotOffset = Microsoft.Xna.Framework.Vector3.Zero;
-                obj.UpdateTransformFromComponents();
+                var verts = obj.Mesh.Vertices;
+                if (verts.Count > 0)
+                {
+                    // Move vertices so the origin shifts to world (0,0,0)
+                    // while the mesh stays visually in the same place
+                    var worldOffset = obj.Position + Microsoft.Xna.Framework.Vector3.Transform(obj.PivotOffset,
+                        Microsoft.Xna.Framework.Matrix.CreateScale(obj.Scale)
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationX(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.X))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationY(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Y))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationZ(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Z)));
+
+                    // Transform the world offset back into local mesh space
+                    var invRotScale = Microsoft.Xna.Framework.Matrix.Invert(
+                        Microsoft.Xna.Framework.Matrix.CreateScale(obj.Scale)
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationX(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.X))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationY(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Y))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationZ(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Z)));
+                    var localOffset = Microsoft.Xna.Framework.Vector3.Transform(worldOffset, invRotScale);
+
+                    foreach (var v in verts)
+                        v.Position += localOffset;
+
+                    obj.PivotOffset = Microsoft.Xna.Framework.Vector3.Zero;
+                    obj.Position = Microsoft.Xna.Framework.Vector3.Zero;
+                    obj.UpdateTransformFromComponents();
+                    editorState.MeshRenderer.MarkDirty(obj);
+                }
             }
         }
 
