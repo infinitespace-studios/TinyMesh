@@ -3,10 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
 using TinyMesh.Editor.Selection;
+using TinyMesh.Input;
 using TinyMesh.Rendering;
 
 namespace TinyMesh.Debug;
@@ -85,6 +87,20 @@ public static class RemoteCommandHandler
 
                 // --- Wireframe ---
                 "toggle_wireframe" => ToggleWireframe(state),
+
+#if DEBUG
+                // --- Remote Input ---
+                "input_begin"              => InputBegin(state),
+                "input_end"                => InputEnd(state),
+                "input_key_press"          => InputKeyPress(state, args),
+                "input_key_release"        => InputKeyRelease(state, args),
+                "input_key_release_all"    => InputKeyReleaseAll(state),
+                "input_mouse_move"         => InputMouseMove(state, args),
+                "input_mouse_button_press" => InputMouseButtonPress(state, args),
+                "input_mouse_button_release" => InputMouseButtonRelease(state, args),
+                "input_scroll"             => InputScroll(state, args),
+                "input_frame"              => InputFrame(state, args),
+#endif
 
                 _ => new CommandResult { Success = false, Command = command, Message = $"Unknown command: {command}" }
             };
@@ -367,6 +383,119 @@ public static class RemoteCommandHandler
 
     #endregion
 
+    #region Remote Input
+#if DEBUG
+
+    private static RemoteInputManager _remoteInput;
+
+    private static CommandResult InputBegin(EditorState state)
+    {
+        _remoteInput = new RemoteInputManager();
+        state.SetInputManager(_remoteInput);
+        return Ok("input_begin", "Remote input mode active. Use input_* commands to inject input, input_frame to advance frames.");
+    }
+
+    private static CommandResult InputEnd(EditorState state)
+    {
+        state.SetInputManager(null);
+        _remoteInput = null;
+        return Ok("input_end", "Restored hardware input");
+    }
+
+    private static CommandResult InputKeyPress(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_key_press", "Remote input not active. Call input_begin first.");
+        var keyName = GetStringArg(args, "key");
+        if (keyName == null || !Enum.TryParse<Keys>(keyName, true, out var key))
+            return Fail("input_key_press", $"Invalid or missing 'key' arg. Use XNA Keys enum names (e.g. 'E', 'LeftShift', 'Space').");
+        _remoteInput.InjectKeyPress(key);
+        return Ok("input_key_press", $"Key pressed: {key}");
+    }
+
+    private static CommandResult InputKeyRelease(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_key_release", "Remote input not active. Call input_begin first.");
+        var keyName = GetStringArg(args, "key");
+        if (keyName == null || !Enum.TryParse<Keys>(keyName, true, out var key))
+            return Fail("input_key_release", $"Invalid or missing 'key' arg.");
+        _remoteInput.InjectKeyRelease(key);
+        return Ok("input_key_release", $"Key released: {key}");
+    }
+
+    private static CommandResult InputKeyReleaseAll(EditorState state)
+    {
+        if (_remoteInput == null)
+            return Fail("input_key_release_all", "Remote input not active. Call input_begin first.");
+        _remoteInput.InjectKeyReleaseAll();
+        return Ok("input_key_release_all", "All keys released");
+    }
+
+    private static CommandResult InputMouseMove(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_mouse_move", "Remote input not active. Call input_begin first.");
+        float x = GetFloatArg(args, "x", 0);
+        float y = GetFloatArg(args, "y", 0);
+        _remoteInput.InjectMousePosition(x, y);
+        return Ok("input_mouse_move", $"Mouse position: ({x}, {y})");
+    }
+
+    private static CommandResult InputMouseButtonPress(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_mouse_button_press", "Remote input not active. Call input_begin first.");
+        var btn = ParseMouseButton(GetStringArg(args, "button"));
+        if (btn == null)
+            return Fail("input_mouse_button_press", "Invalid or missing 'button' arg. Use 'left', 'right', or 'middle'.");
+        _remoteInput.InjectMouseButtonPress(btn.Value);
+        return Ok("input_mouse_button_press", $"Mouse button pressed: {btn.Value}");
+    }
+
+    private static CommandResult InputMouseButtonRelease(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_mouse_button_release", "Remote input not active. Call input_begin first.");
+        var btn = ParseMouseButton(GetStringArg(args, "button"));
+        if (btn == null)
+            return Fail("input_mouse_button_release", "Invalid or missing 'button' arg. Use 'left', 'right', or 'middle'.");
+        _remoteInput.InjectMouseButtonRelease(btn.Value);
+        return Ok("input_mouse_button_release", $"Mouse button released: {btn.Value}");
+    }
+
+    private static CommandResult InputScroll(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_scroll", "Remote input not active. Call input_begin first.");
+        int value = (int)GetFloatArg(args, "value", 0);
+        _remoteInput.InjectScrollValue(value);
+        return Ok("input_scroll", $"Scroll value: {value}");
+    }
+
+    private static CommandResult InputFrame(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (_remoteInput == null)
+            return Fail("input_frame", "Remote input not active. Call input_begin first.");
+        double elapsed = GetFloatArg(args, "elapsed", 1f / 60f);
+        _remoteInput.NextFrame(elapsed);
+        return Ok("input_frame", $"Frame advanced ({elapsed:F4}s)");
+    }
+
+    private static MouseButton? ParseMouseButton(string name)
+    {
+        return name?.ToLower() switch
+        {
+            "left" => MouseButton.Left,
+            "right" => MouseButton.Right,
+            "middle" => MouseButton.Middle,
+            _ => null
+        };
+    }
+
+#endif
+    #endregion
+
     #region Status & listing
 
     public static object GetStatus(EditorState state)
@@ -448,6 +577,18 @@ public static class RemoteCommandHandler
             new { command = "delete_object", description = "Delete active or named object", args = new { name = "string (optional)" } },
             new { command = "scene_clear", description = "Remove all objects from scene" },
             new { command = "toggle_wireframe", description = "Toggle wireframe rendering" },
+#if DEBUG
+            new { command = "input_begin", description = "Switch to remote input mode (disables hardware input)" },
+            new { command = "input_end", description = "Restore hardware input mode" },
+            new { command = "input_key_press", description = "Press a keyboard key", args = new { key = "Keys enum name (e.g. 'E', 'LeftShift', 'Tab')" } },
+            new { command = "input_key_release", description = "Release a keyboard key", args = new { key = "Keys enum name" } },
+            new { command = "input_key_release_all", description = "Release all keyboard keys" },
+            new { command = "input_mouse_move", description = "Set mouse position", args = new { x = "float", y = "float" } },
+            new { command = "input_mouse_button_press", description = "Press a mouse button", args = new { button = "left|right|middle" } },
+            new { command = "input_mouse_button_release", description = "Release a mouse button", args = new { button = "left|right|middle" } },
+            new { command = "input_scroll", description = "Set scroll wheel value", args = new { value = "int" } },
+            new { command = "input_frame", description = "Advance one input frame", args = new { elapsed = "seconds (default 1/60)" } },
+#endif
         };
     }
 

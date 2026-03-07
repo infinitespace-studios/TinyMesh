@@ -126,6 +126,27 @@ public class EditorState : IDisposable
     private EditorMode _previousMode = EditorMode.Object;
 
     private Game _game;
+#if DEBUG
+    private InputManager _originalInputManager;
+
+    /// <summary>
+    /// Replaces the active InputManager. Used by the debug server to switch
+    /// between real hardware input and remote-controlled input.
+    /// Pass null to restore the original InputManager.
+    /// </summary>
+    public void SetInputManager(InputManager inputManager)
+    {
+        if (inputManager == null)
+        {
+            InputManager = _originalInputManager ?? new InputManager();
+        }
+        else
+        {
+            _originalInputManager ??= InputManager;
+            InputManager = inputManager;
+        }
+    }
+#endif
 
     public void Initialize(Game game)
     {
@@ -135,6 +156,9 @@ public class EditorState : IDisposable
         float aspect = gd.Viewport.Width / (float)gd.Viewport.Height;
 
         InputManager = new InputManager();
+#if DEBUG
+        _originalInputManager = InputManager;
+#endif
         Camera = new Camera(aspect);
         GridRenderer = new GridRenderer(gd, game.Content);
         ViewportPanel = new ViewportPanel(gd);
