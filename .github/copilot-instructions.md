@@ -121,3 +121,11 @@ Three formats: `.tmesh` (custom binary, native), `.obj` (Wavefront with MTL), `.
 ### Platform Handling
 
 The test project auto-detects OS and switches between `MonoGame.Framework.WindowsDX` (Windows) and `MonoGame.Framework.DesktopGL` (Linux/macOS). Shaders must maintain both OpenGL and DirectX profiles.
+
+### Things to Note
+
+Try to keep the code as simple as possibly, it should be readable and easy to understand. 
+Try to avoid using external libraries apart from the ones already referenced. If you need to add a new one always ask permisson.
+Keep a change log in changes.md 
+make sure to commit each task once complete to git, with a changelog update in the same commit and a good commit message.
+
