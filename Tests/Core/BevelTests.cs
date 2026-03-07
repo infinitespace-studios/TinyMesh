@@ -89,7 +89,6 @@ public class BevelTests
     public void BevelEdges_CubeEdge_PreservesManifold()
     {
         var mesh = PrimitiveFactory.CreateCube();
-        // Pick an interior edge (one with a twin)
         var edge = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
 
         MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
@@ -106,8 +105,46 @@ public class BevelTests
 
         MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
 
-        // Removed 2 faces, added 2 rebuilt + 1 bevel = +1 net
         Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    [Fact]
+    public void BevelEdges_CubeEdge_RebuildsFacesAtBevelVertices()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var edge = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+        int origVertId = edge.Origin.Id;
+
+        // On a cube, each vertex is shared by 3 faces
+        int facesBeforeBevel = mesh.GetVertexFaces(edge.Origin).Count();
+        Assert.Equal(3, facesBeforeBevel);
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
+
+        // After bevel, the original vertex should NOT exist (it was fully split)
+        // All faces that used the original vertex should now use split vertices
+        var origVert = mesh.Vertices.FirstOrDefault(v => v.Id == origVertId);
+        // Original vertex is either removed or no longer used by half-edges
+        var referencedIds = new HashSet<int>(mesh.HalfEdges.Select(he => he.Origin.Id));
+        if (origVert != null)
+            Assert.DoesNotContain(origVertId, referencedIds);
+    }
+
+    [Fact]
+    public void BevelEdges_CubeMultipleEdges_NoNullRef()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        // Select 3 edges
+        var edges = mesh.HalfEdges
+            .Where(he => he.Twin != null && he.Face != null && he.Twin.Face != null)
+            .Take(3)
+            .ToList();
+
+        // This previously caused a NullReferenceException
+        var bevelFaces = MeshOperations.BevelEdges(mesh, edges, 0.1f);
+
+        Assert.NotEmpty(bevelFaces);
+        Assert.True(mesh.IsManifold(), "Cube with multiple edges beveled should remain manifold");
     }
 
     // ── Multiple edges ─────────────────────────────────────────────

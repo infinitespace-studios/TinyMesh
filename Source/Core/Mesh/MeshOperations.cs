@@ -617,30 +617,30 @@ public static class MeshOperations
             vertexBevelEdges[bId].Add((aId, bId));
         }
 
-        // Snapshot all affected faces (faces touching any beveled edge)
+        // Snapshot all affected faces: not just faces adjacent to beveled edges,
+        // but ALL faces containing any bevel vertex. This ensures split vertices
+        // replace the original vertex in every face, creating a clean closed mesh.
         var affectedFaceIds = new HashSet<int>();
         var faceSnapshots = new Dictionary<int, (List<Vertex> verts, Color color, Vector2 uv)>();
-        foreach (var he in canonicalEdges)
+
+        void SnapshotFace(Face f)
         {
-            foreach (var f in new[] { he.Face, he.Twin.Face })
+            if (f != null && affectedFaceIds.Add(f.Id))
             {
-                if (f != null && affectedFaceIds.Add(f.Id))
-                {
-                    faceSnapshots[f.Id] = (
-                        f.GetVertices().ToList(),
-                        mesh.GetFaceColor(f),
-                        mesh.GetFacePaletteUV(f)
-                    );
-                }
+                faceSnapshots[f.Id] = (
+                    f.GetVertices().ToList(),
+                    mesh.GetFaceColor(f),
+                    mesh.GetFacePaletteUV(f)
+                );
             }
         }
 
-        // For each (originalVertex, face) pair, compute the replacement vertex.
-        // splitVertexMap[(vertexId, faceId)] → new Vertex
-        // If a vertex is NOT touched by any bevel edge, it stays as-is.
-        // If touched, it gets a new split vertex per face, offset along the non-beveled
-        // edge of that face (sliding away from the beveled edge).
-        var splitVertexMap = new Dictionary<(int, int), Vertex>();
+        // Include directly adjacent faces
+        foreach (var he in canonicalEdges)
+        {
+            SnapshotFace(he.Face);
+            SnapshotFace(he.Twin.Face);
+        }
 
         // Build set of bevel vertex IDs that are endpoints of beveled edges
         var bevelVertexOthers = new Dictionary<int, HashSet<int>>(); // vertexId → set of other endpoint IDs
@@ -653,6 +653,22 @@ public static class MeshOperations
             if (!bevelVertexOthers.ContainsKey(bId)) bevelVertexOthers[bId] = new HashSet<int>();
             bevelVertexOthers[bId].Add(aId);
         }
+
+        // Expand to ALL faces containing any bevel vertex
+        foreach (var vertId in bevelVertexOthers.Keys)
+        {
+            var vert = mesh.Vertices.FirstOrDefault(v => v.Id == vertId);
+            if (vert == null) continue;
+            foreach (var f in mesh.GetVertexFaces(vert))
+                SnapshotFace(f);
+        }
+
+        // For each (originalVertex, face) pair, compute the replacement vertex.
+        // splitVertexMap[(vertexId, faceId)] → new Vertex
+        // If a vertex is NOT touched by any bevel edge, it stays as-is.
+        // If touched, it gets a new split vertex per face, offset along the non-beveled
+        // edge of that face (sliding away from the beveled edge).
+        var splitVertexMap = new Dictionary<(int, int), Vertex>();
 
         foreach (var (faceId, (verts, _, _)) in faceSnapshots)
         {

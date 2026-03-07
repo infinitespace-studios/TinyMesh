@@ -23,10 +23,9 @@ public class BevelTool : ITool
     private readonly CommandStack _commandStack;
     private bool _commandPushed;
     private MeshSnapshot _beforeSnapshot;
-    private List<HalfEdge> _selectedEdges = new();
 
-    // Track new vertices created by bevel so we can update them interactively
-    private List<int> _originalVertexIds = new();
+    // Store edge vertex ID pairs instead of HalfEdge references — survives Restore
+    private List<(int originId, int destId)> _selectedEdgeIds = new();
 
     public Action OnMeshModified { get; set; }
 
@@ -62,7 +61,7 @@ public class BevelTool : ITool
             mesh.RecalculateNormals();
             OnMeshModified?.Invoke();
             IsTransforming = false;
-            _selectedEdges.Clear();
+            _selectedEdgeIds.Clear();
             return;
         }
 
@@ -72,7 +71,7 @@ public class BevelTool : ITool
             if (_commandPushed)
                 _commandStack.Undo();
             IsTransforming = false;
-            _selectedEdges.Clear();
+            _selectedEdgeIds.Clear();
             BevelAmount = 0f;
             OnMeshModified?.Invoke();
             return;
@@ -86,35 +85,63 @@ public class BevelTool : ITool
             float delta = mouseDelta.X * sensitivity;
             float newAmount = MathF.Max(0f, BevelAmount + delta);
 
-            // Re-apply bevel at new amount by restoring snapshot and re-executing
             if (MathF.Abs(newAmount - BevelAmount) > 1e-7f)
             {
                 BevelAmount = newAmount;
+
+                // Restore original mesh then re-apply bevel at new amount
                 _beforeSnapshot.Restore(mesh);
-                MeshOperations.BevelEdges(mesh, _selectedEdges, BevelAmount);
+
+                // Rebuild edge references from stored IDs (Restore creates new objects)
+                var edges = ResolveEdges(mesh);
+                if (edges.Count > 0)
+                    MeshOperations.BevelEdges(mesh, edges, BevelAmount);
+
                 mesh.RecalculateNormals();
                 OnMeshModified?.Invoke();
             }
         }
     }
 
+    /// <summary>Look up current HalfEdge objects from stored vertex ID pairs.</summary>
+    private List<HalfEdge> ResolveEdges(HalfEdgeMesh mesh)
+    {
+        var vertexById = new Dictionary<int, Vertex>();
+        foreach (var v in mesh.Vertices)
+            vertexById[v.Id] = v;
+
+        var result = new List<HalfEdge>();
+        foreach (var (origId, destId) in _selectedEdgeIds)
+        {
+            if (vertexById.TryGetValue(origId, out var from) &&
+                vertexById.TryGetValue(destId, out var to))
+            {
+                var he = mesh.FindEdge(from, to);
+                if (he != null)
+                    result.Add(he);
+            }
+        }
+        return result;
+    }
+
     private void BeginBevel(SelectionManager selection, HalfEdgeMesh mesh)
     {
-        // Snapshot edge selection (half-edges) before any topology change
-        _selectedEdges = selection.GetSelectedEdges(mesh).ToList();
-        if (_selectedEdges.Count == 0) return;
+        // Snapshot edge selection as vertex ID pairs (survives mesh Restore)
+        var selectedEdges = selection.GetSelectedEdges(mesh)
+            .Where(he => he.Face != null && he.Twin != null && he.Twin.Face != null)
+            .ToList();
+        if (selectedEdges.Count == 0) return;
 
-        // Filter to only non-boundary edges
-        _selectedEdges = _selectedEdges.Where(he =>
-            he.Face != null && he.Twin != null && he.Twin.Face != null).ToList();
-        if (_selectedEdges.Count == 0) return;
+        _selectedEdgeIds = selectedEdges
+            .Select(he => (he.Origin.Id, he.Destination.Id))
+            .ToList();
 
         // Capture full mesh state for interactive restore
         _beforeSnapshot = MeshSnapshot.Capture(mesh);
 
         // Apply initial bevel at amount=0 (creates topology with degenerate faces)
         BevelAmount = 0f;
-        var cmd = new BevelCommand(mesh, _selectedEdges, BevelAmount);
+        var cmd = new BevelCommand(mesh, selectedEdges, BevelAmount);
         _commandStack.Execute(cmd);
         _commandPushed = true;
 
