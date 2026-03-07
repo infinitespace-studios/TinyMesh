@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using TinyMesh.Core.Mesh;
+using TinyMesh.Core.Commands;
 using TinyMesh.Editor;
 
 namespace TinyMesh.UI.Panels;
@@ -75,6 +76,70 @@ public static class PropertiesPanel
             if (ImGui.DragFloat3("Scale", ref scl, 0.01f))
             {
                 obj.Scale = new Microsoft.Xna.Framework.Vector3(scl.X, scl.Y, scl.Z);
+                obj.UpdateTransformFromComponents();
+            }
+        }
+
+        // --- Mirror ---
+        if (ImGui.CollapsingHeader("Mirror"))
+        {
+            bool mirrorEnabled = obj.MirrorEnabled;
+            if (ImGui.Checkbox("Enable Mirror", ref mirrorEnabled))
+                obj.MirrorEnabled = mirrorEnabled;
+
+            if (obj.MirrorEnabled)
+            {
+                int axisInt = (int)obj.MirrorAxis;
+                string[] axisNames = { "X", "Y", "Z" };
+                if (ImGui.Combo("Mirror Axis", ref axisInt, axisNames, axisNames.Length))
+                    obj.MirrorAxis = (MirrorAxis)axisInt;
+
+                if (ImGui.Button("Apply Mirror"))
+                {
+                    editorState.CommandStack.Execute(new ApplyMirrorCommand(obj.Mesh, axisInt));
+                    obj.MirrorEnabled = false;
+                }
+            }
+        }
+
+        // --- Pivot ---
+        if (ImGui.CollapsingHeader("Origin / Pivot"))
+        {
+            var pivot = new Vector3(obj.PivotOffset.X, obj.PivotOffset.Y, obj.PivotOffset.Z);
+            if (ImGui.DragFloat3("Pivot Offset", ref pivot, 0.05f))
+            {
+                obj.PivotOffset = new Microsoft.Xna.Framework.Vector3(pivot.X, pivot.Y, pivot.Z);
+                obj.UpdateTransformFromComponents();
+            }
+
+            if (ImGui.Button("Origin to Geometry Center") && obj.Mesh != null)
+            {
+                var verts = obj.Mesh.Vertices;
+                if (verts.Count > 0)
+                {
+                    var min = verts[0].Position;
+                    var max = verts[0].Position;
+                    foreach (var v in verts)
+                    {
+                        min = Microsoft.Xna.Framework.Vector3.Min(min, v.Position);
+                        max = Microsoft.Xna.Framework.Vector3.Max(max, v.Position);
+                    }
+                    var center = (min + max) * 0.5f;
+                    foreach (var v in obj.Mesh.Vertices)
+                        v.Position -= center;
+                    obj.PivotOffset = Microsoft.Xna.Framework.Vector3.Zero;
+                    obj.Position += Microsoft.Xna.Framework.Vector3.Transform(center,
+                        Microsoft.Xna.Framework.Matrix.CreateScale(obj.Scale)
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationX(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.X))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationY(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Y))
+                        * Microsoft.Xna.Framework.Matrix.CreateRotationZ(Microsoft.Xna.Framework.MathHelper.ToRadians(obj.Rotation.Z)));
+                    obj.UpdateTransformFromComponents();
+                }
+            }
+
+            if (ImGui.Button("Origin to World Origin"))
+            {
+                obj.PivotOffset = Microsoft.Xna.Framework.Vector3.Zero;
                 obj.UpdateTransformFromComponents();
             }
         }

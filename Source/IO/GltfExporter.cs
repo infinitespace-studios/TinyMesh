@@ -43,6 +43,7 @@ public static class GltfExporter
 
         foreach (var obj in editorScene.Objects)
         {
+            // Transform includes pivot offset, scale, rotation, and translation
             var xnaTransform = obj.Transform;
             var transform = new Matrix4x4(
                 xnaTransform.M11, xnaTransform.M12, xnaTransform.M13, xnaTransform.M14,

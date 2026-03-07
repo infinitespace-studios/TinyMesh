@@ -13,7 +13,7 @@ namespace TinyMesh.IO;
 public static class TinyMeshFormat
 {
     private static readonly byte[] MagicBytes = "TMSH"u8.ToArray();
-    private const int FormatVersion = 2;
+    private const int FormatVersion = 3;
 
     public static void Save(string path, Scene scene)
     {
@@ -110,6 +110,13 @@ public static class TinyMeshFormat
                 writer.Write(kvp.Value.Weight2);
                 writer.Write(kvp.Value.Weight3);
             }
+
+            // Mirror & Pivot (v3+)
+            writer.Write(obj.MirrorEnabled);
+            writer.Write((int)obj.MirrorAxis);
+            writer.Write(obj.PivotOffset.X);
+            writer.Write(obj.PivotOffset.Y);
+            writer.Write(obj.PivotOffset.Z);
         }
 
         // Animation clips (v2+) - global section after all objects
@@ -266,6 +273,15 @@ public static class TinyMeshFormat
                     if (vertexMap.TryGetValue(vertId, out var mappedVert))
                         mesh.VertexWeights[mappedVert.Id] = bw;
                 }
+            }
+
+            // Mirror & Pivot (v3+)
+            if (version >= 3)
+            {
+                obj.MirrorEnabled = reader.ReadBoolean();
+                obj.MirrorAxis = (MirrorAxis)reader.ReadInt32();
+                float px = reader.ReadSingle(), py = reader.ReadSingle(), pz = reader.ReadSingle();
+                obj.PivotOffset = new Vector3(px, py, pz);
             }
         }
 

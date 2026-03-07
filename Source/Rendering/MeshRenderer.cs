@@ -243,6 +243,59 @@ namespace TinyMesh.Rendering
                         _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                     }
                 }
+
+                // Mirror preview: draw the mesh a second time with flipped axis
+                if (obj.MirrorEnabled && buffers.SolidTriangleCount > 0)
+                {
+                    var mirrorScale = obj.MirrorAxis switch
+                    {
+                        MirrorAxis.X => Matrix.CreateScale(-1, 1, 1),
+                        MirrorAxis.Y => Matrix.CreateScale(1, -1, 1),
+                        MirrorAxis.Z => Matrix.CreateScale(1, 1, -1),
+                        _ => Matrix.Identity
+                    };
+                    var mirrorTransform = mirrorScale * obj.Transform;
+
+                    if (drawSolid)
+                    {
+                        _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
+                        _graphicsDevice.Indices = buffers.SolidIB;
+                        _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
+                        _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
+                        _graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
+                        _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+
+                        foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
+                        {
+                            pass.Apply();
+                            _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
+                        }
+                    }
+
+                    if (drawWire && buffers.WireLineCount > 0)
+                    {
+                        _graphicsDevice.SetVertexBuffer(buffers.WireVB);
+                        var mirrorWvp = mirrorTransform * camera.View * camera.Projection;
+                        _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(mirrorWvp);
+                        _edgeOutlineEffect.Parameters["LineColor"].SetValue(new Vector4(0.5f, 0.7f, 1.0f, 0.5f));
+                        _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                        _graphicsDevice.RasterizerState = WireRasterizerState;
+                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
+
+                        foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
+                        {
+                            pass.Apply();
+                            _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
+                        }
+                    }
+
+                    // Restore tint color for next object
+                    _flatShadingEffect.Parameters["TintColor"]?.SetValue(
+                        isXRay ? new Vector4(1, 1, 1, 0.4f) : new Vector4(1, 1, 1, 1));
+                    _graphicsDevice.BlendState = BlendState.Opaque;
+                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                }
             }
         }
 

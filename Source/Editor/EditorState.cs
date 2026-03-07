@@ -726,6 +726,20 @@ public class EditorState : IDisposable
             GizmoRenderer.Draw(Camera, Scene.ActiveObject.Position, activeAxis);
         }
 
+        // Draw pivot point indicator when pivot is set
+        if (Scene.ActiveObject != null && Scene.ActiveObject.PivotOffset != Vector3.Zero)
+        {
+            var obj = Scene.ActiveObject;
+            var pivotWorld = Vector3.Transform(obj.PivotOffset,
+                Matrix.CreateScale(obj.Scale)
+                * Matrix.CreateRotationX(MathHelper.ToRadians(obj.Rotation.X))
+                * Matrix.CreateRotationY(MathHelper.ToRadians(obj.Rotation.Y))
+                * Matrix.CreateRotationZ(MathHelper.ToRadians(obj.Rotation.Z))
+                * Matrix.CreateTranslation(obj.Position));
+
+            GizmoRenderer.Draw(Camera, pivotWorld);
+        }
+
         // Draw weight overlay in WeightPaint mode
         if (CurrentMode == EditorMode.WeightPaint && Scene.ActiveObject?.Armature != null)
         {

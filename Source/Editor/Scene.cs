@@ -5,6 +5,8 @@ using TinyMesh.Core.Mesh;
 
 namespace TinyMesh.Editor
 {
+    public enum MirrorAxis { X, Y, Z }
+
     public class SceneObject
     {
         public string Name { get; set; }
@@ -18,6 +20,10 @@ namespace TinyMesh.Editor
         public Vector3 Rotation { get; set; } = Vector3.Zero; // Euler angles in degrees
         public Vector3 Scale { get; set; } = Vector3.One;
 
+        public bool MirrorEnabled { get; set; }
+        public MirrorAxis MirrorAxis { get; set; } = MirrorAxis.X;
+        public Vector3 PivotOffset { get; set; } = Vector3.Zero;
+
         public SceneObject(string name, HalfEdgeMesh mesh)
         {
             Name = name;
@@ -28,7 +34,8 @@ namespace TinyMesh.Editor
         public void UpdateTransformFromComponents()
         {
             var rot = Rotation;
-            Transform = Matrix.CreateScale(Scale)
+            Transform = Matrix.CreateTranslation(-PivotOffset)
+                      * Matrix.CreateScale(Scale)
                       * Matrix.CreateRotationX(MathHelper.ToRadians(rot.X))
                       * Matrix.CreateRotationY(MathHelper.ToRadians(rot.Y))
                       * Matrix.CreateRotationZ(MathHelper.ToRadians(rot.Z))

@@ -902,4 +902,98 @@ public static class MeshOperations
             if (kv.Key.Item1 == vId) return kv.Value;
         return null;
     }
+
+    /// <summary>
+    /// Applies a mirror operation to the mesh across the given axis.
+    /// Duplicates all geometry to the other side of the mirror plane (through origin),
+    /// clips vertices that cross the plane, then welds seam vertices.
+    /// </summary>
+    /// <param name="mesh">The mesh to mirror</param>
+    /// <param name="axis">0=X, 1=Y, 2=Z — the axis perpendicular to the mirror plane</param>
+    /// <param name="weldThreshold">Distance threshold for welding seam vertices (default 0.001)</param>
+    public static void ApplyMirror(HalfEdgeMesh mesh, int axis, float weldThreshold = 0.001f)
+    {
+        if (axis < 0 || axis > 2)
+            throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be 0 (X), 1 (Y), or 2 (Z).");
+
+        // Step 1: Clip vertices crossing the mirror plane and identify seam vertices.
+        var seamVertices = new HashSet<int>();
+        foreach (var v in mesh.Vertices.ToList())
+        {
+            var pos = v.Position;
+            float val = axis == 0 ? pos.X : axis == 1 ? pos.Y : pos.Z;
+
+            if (val < -weldThreshold)
+            {
+                // Clip to the mirror plane
+                pos = axis == 0 ? new Vector3(0, pos.Y, pos.Z)
+                    : axis == 1 ? new Vector3(pos.X, 0, pos.Z)
+                    : new Vector3(pos.X, pos.Y, 0);
+                v.Position = pos;
+                seamVertices.Add(v.Id);
+            }
+            else if (MathF.Abs(val) <= weldThreshold)
+            {
+                seamVertices.Add(v.Id);
+            }
+        }
+
+        // Step 1b: Remove degenerate faces (all vertices on the seam after clipping).
+        // These faces lie entirely on the mirror plane and would produce duplicates.
+        var degenerateFaces = mesh.Faces.Where(f =>
+            f.GetVertices().All(v => seamVertices.Contains(v.Id))).ToList();
+        foreach (var f in degenerateFaces)
+            mesh.RemoveFace(f);
+
+        // Step 2: Snapshot existing geometry.
+        var originalVertices = mesh.Vertices.ToList();
+        var originalFaces = mesh.Faces.ToList();
+
+        var faceVertexLists = new Dictionary<int, List<Vertex>>();
+        foreach (var face in originalFaces)
+            faceVertexLists[face.Id] = face.GetVertices().ToList();
+
+        // Step 3: Duplicate vertices (reuse seam vertices).
+        var vertexMap = new Dictionary<int, Vertex>();
+        foreach (var v in originalVertices)
+        {
+            if (seamVertices.Contains(v.Id))
+            {
+                vertexMap[v.Id] = v;
+            }
+            else
+            {
+                var pos = v.Position;
+                var mirroredPos = axis == 0 ? new Vector3(-pos.X, pos.Y, pos.Z)
+                    : axis == 1 ? new Vector3(pos.X, -pos.Y, pos.Z)
+                    : new Vector3(pos.X, pos.Y, -pos.Z);
+                vertexMap[v.Id] = mesh.AddVertex(mirroredPos);
+            }
+        }
+
+        // Step 4: Duplicate faces with reversed winding and copy colors/UVs.
+        // Skip faces where all mirrored vertices are the same as originals (all seam).
+        foreach (var face in originalFaces)
+        {
+            var origVerts = faceVertexLists[face.Id];
+            var mirroredVerts = origVerts.Select(v => vertexMap[v.Id]).Reverse().ToArray();
+
+            // Deduplicate: if mirroring collapsed vertices, skip degenerate faces
+            var uniqueIds = new HashSet<int>(mirroredVerts.Select(v => v.Id));
+            if (uniqueIds.Count < 3) continue;
+
+            var newFace = mesh.AddFace(mirroredVerts);
+
+            if (newFace != null)
+            {
+                if (mesh.FaceColors.TryGetValue(face.Id, out var color))
+                    mesh.FaceColors[newFace.Id] = color;
+                if (mesh.FacePaletteUVs.TryGetValue(face.Id, out var uv))
+                    mesh.FacePaletteUVs[newFace.Id] = uv;
+            }
+        }
+
+        // Step 5: Weld seam vertices.
+        MergeByDistance(mesh, weldThreshold);
+    }
 }
