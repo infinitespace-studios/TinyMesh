@@ -106,27 +106,23 @@ public class ExtrudeTool : ITool
         if (mouseDelta.LengthSquared() > 0f)
         {
             float sensitivity = 0.002f * camera.Distance;
-            Vector3 movement;
+
+            // Compute camera-relative movement (same for both modes)
+            Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+            Vector3 up = Vector3.Cross(right, forward);
+            Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
 
             if (IsNormalConstrained)
             {
-                // Mouse X controls distance along face normal (right = outward)
-                float delta = -mouseDelta.X * sensitivity;
-                movement = _extrudeNormal * delta;
+                // Project camera-relative movement onto face normal
+                float dot = Vector3.Dot(movement, _extrudeNormal);
+                movement = _extrudeNormal * dot;
             }
-            else
+            else if (_axisConstraint.HasValue)
             {
-                // Camera-relative movement
-                Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-                Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-                Vector3 up = Vector3.Cross(right, forward);
-                movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
-
-                if (_axisConstraint.HasValue)
-                {
-                    var c = _axisConstraint.Value;
-                    movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
-                }
+                var c = _axisConstraint.Value;
+                movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
             }
 
             foreach (var v in _extrudedVertices)
