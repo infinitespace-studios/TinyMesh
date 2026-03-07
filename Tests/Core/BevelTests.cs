@@ -1,0 +1,265 @@
+using Microsoft.Xna.Framework;
+using TinyMesh.Core.Mesh;
+using TinyMesh.Core.Primitives;
+
+namespace TinyMesh.Tests.Core;
+
+public class BevelTests
+{
+    /// <summary>Helper: creates a simple 2-quad mesh sharing one edge for bevel testing.</summary>
+    private static HalfEdgeMesh CreateTwoQuadMesh(
+        out Vertex v0, out Vertex v1, out Vertex v2, out Vertex v3,
+        out Vertex v4, out Vertex v5, out Face f1, out Face f2)
+    {
+        // Two quads sharing edge v1-v2:
+        //  v3---v2---v5
+        //  |  f1 |  f2 |
+        //  v0---v1---v4
+        var mesh = new HalfEdgeMesh();
+        v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        v2 = mesh.AddVertex(new Vector3(1, 1, 0));
+        v3 = mesh.AddVertex(new Vector3(0, 1, 0));
+        v4 = mesh.AddVertex(new Vector3(2, 0, 0));
+        v5 = mesh.AddVertex(new Vector3(2, 1, 0));
+        f1 = mesh.AddFace(v0, v1, v2, v3);
+        f2 = mesh.AddFace(v1, v4, v5, v2);
+        mesh.RecalculateNormals();
+        return mesh;
+    }
+
+    // ── Single edge bevel ──────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_SingleEdge_IncreasesVertexCount()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out _, out _);
+        var edge = mesh.FindEdge(v1, v2);
+        Assert.NotNull(edge);
+        int origVerts = mesh.Vertices.Count;
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        // Beveling one edge splits 2 endpoints into 2 each → 4 new verts, 2 originals may be removed or kept
+        Assert.True(mesh.Vertices.Count > origVerts, "Bevel should add vertices");
+    }
+
+    [Fact]
+    public void BevelEdges_SingleEdge_CreatesBevelFace()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out _, out _);
+        var edge = mesh.FindEdge(v1, v2);
+        int origFaces = mesh.Faces.Count;
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        // Should create at least one new bevel face (the chamfer strip)
+        Assert.NotEmpty(bevelFaces);
+        // 2 original faces rebuilt + 1 bevel face = 3 total (was 2)
+        Assert.True(mesh.Faces.Count > origFaces, "Should have more faces after bevel");
+    }
+
+    [Fact]
+    public void BevelEdges_SingleEdge_PreservesManifold()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out _, out _);
+        var edge = mesh.FindEdge(v1, v2);
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        Assert.True(mesh.IsManifold(), "Mesh should remain manifold after bevel");
+    }
+
+    [Fact]
+    public void BevelEdges_ZeroAmount_CreatesZeroWidthBevel()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out _, out _);
+        var edge = mesh.FindEdge(v1, v2);
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0f);
+
+        // Even at zero amount, topology changes (new face exists but is degenerate)
+        Assert.NotEmpty(bevelFaces);
+        Assert.True(mesh.IsManifold());
+    }
+
+    // ── Cube bevel ─────────────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_CubeEdge_PreservesManifold()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        // Pick an interior edge (one with a twin)
+        var edge = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
+
+        Assert.True(mesh.IsManifold(), "Cube should remain manifold after single edge bevel");
+    }
+
+    [Fact]
+    public void BevelEdges_CubeEdge_IncreasesTotalFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        int origFaces = mesh.Faces.Count; // 6
+        var edge = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.1f);
+
+        // Removed 2 faces, added 2 rebuilt + 1 bevel = +1 net
+        Assert.True(mesh.Faces.Count > origFaces);
+    }
+
+    // ── Multiple edges ─────────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_TwoParallelEdges_BothGetBeveled()
+    {
+        // Cube: bevel two parallel edges
+        var mesh = PrimitiveFactory.CreateCube();
+        int origFaces = mesh.Faces.Count;
+
+        // Find two edges that don't share a vertex
+        var e1 = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+        var e1Verts = new HashSet<int> { e1.Origin.Id, e1.Destination.Id };
+        var e2 = mesh.HalfEdges.First(he =>
+            he.Twin != null && he.Face != null && he.Twin.Face != null
+            && !e1Verts.Contains(he.Origin.Id) && !e1Verts.Contains(he.Destination.Id));
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { e1, e2 }, 0.1f);
+
+        Assert.True(bevelFaces.Count >= 2, "Should create at least 2 bevel faces");
+        Assert.True(mesh.IsManifold());
+    }
+
+    [Fact]
+    public void BevelEdges_AdjacentEdges_CreatesCornerFace()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        // Find two edges sharing a vertex (adjacent)
+        var e1 = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+        var sharedVertId = e1.Origin.Id;
+        var e2 = mesh.HalfEdges.First(he =>
+            he != e1 && he.Twin != null && he.Face != null && he.Twin.Face != null
+            && (he.Origin.Id == sharedVertId || he.Destination.Id == sharedVertId));
+
+        int origFaces = mesh.Faces.Count;
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { e1, e2 }, 0.1f);
+
+        // Adjacent edges create bevel strips + corner fill
+        Assert.True(bevelFaces.Count >= 2, "Should create bevel faces for both edges");
+        Assert.True(mesh.Faces.Count > origFaces);
+        Assert.True(mesh.IsManifold());
+    }
+
+    // ── Boundary edge ──────────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_BoundaryEdge_IsSkippedGracefully()
+    {
+        // Create a single quad (all edges are boundary)
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(1, 1, 0));
+        var v3 = mesh.AddVertex(new Vector3(0, 1, 0));
+        mesh.AddFace(v0, v1, v2, v3);
+
+        var edge = mesh.FindEdge(v0, v1);
+        int origFaces = mesh.Faces.Count;
+        int origVerts = mesh.Vertices.Count;
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        // Boundary edges can't be beveled (no face on both sides)
+        Assert.Empty(bevelFaces);
+        Assert.Equal(origFaces, mesh.Faces.Count);
+        Assert.Equal(origVerts, mesh.Vertices.Count);
+    }
+
+    // ── Empty list ─────────────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_EmptyList_DoesNothing()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        int origFaces = mesh.Faces.Count;
+        int origVerts = mesh.Vertices.Count;
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge>(), 0.2f);
+
+        Assert.Empty(bevelFaces);
+        Assert.Equal(origFaces, mesh.Faces.Count);
+        Assert.Equal(origVerts, mesh.Vertices.Count);
+    }
+
+    // ── Bevel amount affects geometry ──────────────────────────────
+
+    [Fact]
+    public void BevelEdges_LargerAmount_WiderBevelFace()
+    {
+        // Create two meshes, bevel same edge with different amounts
+        var mesh1 = CreateTwoQuadMesh(out _, out var v1a, out var v2a, out _, out _, out _, out _, out _);
+        var edge1 = mesh1.FindEdge(v1a, v2a);
+        var bevelFaces1 = MeshOperations.BevelEdges(mesh1, new List<HalfEdge> { edge1 }, 0.1f);
+
+        var mesh2 = CreateTwoQuadMesh(out _, out var v1b, out var v2b, out _, out _, out _, out _, out _);
+        var edge2 = mesh2.FindEdge(v1b, v2b);
+        var bevelFaces2 = MeshOperations.BevelEdges(mesh2, new List<HalfEdge> { edge2 }, 0.4f);
+
+        // Both should produce bevel faces
+        Assert.NotEmpty(bevelFaces1);
+        Assert.NotEmpty(bevelFaces2);
+
+        // The bevel face at amount=0.4 should be wider than at amount=0.1
+        // Measure width via the bevel face's vertex spread
+        float Width(Face f)
+        {
+            var verts = f.GetVertices().Select(v => v.Position).ToList();
+            float maxDist = 0;
+            for (int i = 0; i < verts.Count; i++)
+                for (int j = i + 1; j < verts.Count; j++)
+                    maxDist = MathF.Max(maxDist, (verts[i] - verts[j]).Length());
+            return maxDist;
+        }
+
+        // Compare average bevel face width
+        float avgWidth1 = bevelFaces1.Average(f => Width(f));
+        float avgWidth2 = bevelFaces2.Average(f => Width(f));
+        Assert.True(avgWidth2 > avgWidth1, $"Larger bevel amount should produce wider face ({avgWidth2} > {avgWidth1})");
+    }
+
+    // ── Return value ───────────────────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_ReturnsBevelFacesOnly()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out _, out _);
+        var edge = mesh.FindEdge(v1, v2);
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        // Returned faces should all exist in the mesh
+        foreach (var f in bevelFaces)
+            Assert.Contains(f, mesh.Faces);
+    }
+
+    // ── Face color preservation ────────────────────────────────
+
+    [Fact]
+    public void BevelEdges_PreservesFaceColors()
+    {
+        var mesh = CreateTwoQuadMesh(out _, out var v1, out var v2, out _, out _, out _, out var f1, out var f2);
+        var customColor = new Color(255, 0, 0);
+        mesh.SetFaceColor(f1, customColor);
+        mesh.SetFaceColor(f2, customColor);
+
+        var edge = mesh.FindEdge(v1, v2);
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { edge }, 0.2f);
+
+        // The rebuilt faces (not bevel faces) should preserve original colors
+        var facesWithColor = mesh.Faces.Where(f => mesh.GetFaceColor(f) == customColor).ToList();
+        Assert.True(facesWithColor.Count >= 2, "Rebuilt faces should preserve face colors");
+    }
+}

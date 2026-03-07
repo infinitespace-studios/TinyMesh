@@ -100,6 +100,7 @@ public class EditorState : IDisposable
     private ExtrudeTool _extrudeTool;
     private LoopCutTool _loopCutTool;
     private SlideTool _slideTool;
+    private BevelTool _bevelTool;
     private WeightBrushTool _weightBrushTool;
 
     public WeightBrushTool WeightBrushTool => _weightBrushTool;
@@ -160,6 +161,7 @@ public class EditorState : IDisposable
         _extrudeTool = new ExtrudeTool(CommandStack);
         _loopCutTool = new LoopCutTool(CommandStack);
         _slideTool = new SlideTool();
+        _bevelTool = new BevelTool(CommandStack);
         _boneSelectTool = new BoneSelectTool();
         _boneEditTool = new BoneEditTool();
         _weightBrushTool = new WeightBrushTool();
@@ -176,10 +178,11 @@ public class EditorState : IDisposable
         _extrudeTool.OnMeshModified = markDirty;
         _loopCutTool.OnMeshModified = markDirty;
         _slideTool.OnMeshModified = markDirty;
+        _bevelTool.OnMeshModified = markDirty;
         _boneSelectTool.OnPoseModified = markDirty;
         _boneEditTool.OnArmatureModified = markDirty;
 
-        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool });
+        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool, _bevelTool });
         ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
@@ -289,7 +292,7 @@ public class EditorState : IDisposable
             bool anyToolTransforming = _objectTransformMode != ObjectTransformMode.None
                 || _moveTool.IsTransforming || _rotateTool.IsTransforming
                 || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming
-                || _boneEditTool.IsTransforming || _boneSelectTool.IsTransforming;
+                || _bevelTool.IsTransforming || _boneEditTool.IsTransforming || _boneSelectTool.IsTransforming;
             if (!ctrlHeld && !shiftHeld && InputManager.IsKeyPressed(Keys.Z)
                 && !anyToolTransforming)
             {
@@ -612,7 +615,8 @@ public class EditorState : IDisposable
 
             // Tool hotkeys (only when no tool is mid-transform)
             bool midTransform = (_moveTool.IsTransforming || _rotateTool.IsTransforming
-                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming);
+                || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming
+                || _bevelTool.IsTransforming);
             if (!midTransform)
             {
                 bool ctrl = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
@@ -628,6 +632,8 @@ public class EditorState : IDisposable
                     ActivateTool(_scaleTool);
                 else if (InputManager.IsKeyPressed(Keys.E))
                     ActivateTool(_extrudeTool);
+                else if (InputManager.IsKeyPressed(Keys.B))
+                    ActivateTool(_bevelTool);
                 else if (InputManager.IsKeyPressed(Keys.X) && activeMesh != null)
                 {
                     if (CurrentEditMode == EditMode.Face)
@@ -673,7 +679,8 @@ public class EditorState : IDisposable
 
         // Always run select tool for click-picking when no transform is active
         bool anyTransform = _moveTool.IsTransforming || _rotateTool.IsTransforming
-            || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming;
+            || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming
+            || _bevelTool.IsTransforming;
         if (!anyTransform && mouseFree && ActiveTool != _loopCutTool)
             _selectTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
 
