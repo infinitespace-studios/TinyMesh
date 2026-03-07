@@ -52,10 +52,16 @@ public class ExtrudeTool : ITool
             if (input.IsKeyPressed(Keys.E) && selection.HasSelection &&
                 selection.CurrentMode == SelectionMode.Face)
             {
-                IsNormalConstrained = input.IsKeyDoubleTapped(Keys.E);
                 BeginExtrude(selection, mesh);
             }
             return;
+        }
+
+        // Double-tap E while transforming switches to normal-constrained mode
+        if (input.IsKeyDoubleTapped(Keys.E))
+        {
+            IsNormalConstrained = true;
+            _axisConstraint = null;
         }
 
         // Confirm

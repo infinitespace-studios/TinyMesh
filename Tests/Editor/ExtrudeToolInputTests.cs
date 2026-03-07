@@ -201,17 +201,19 @@ public class ExtrudeToolInputTests
     {
         _selection.Select(0);
 
-        // First press
+        // First press starts normal extrude
         _input.PressKey(Keys.E);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+        Assert.True(_tool.IsTransforming);
+        Assert.False(_tool.IsNormalConstrained);
+
+        // Release and quickly press again (double-tap while transforming)
         _input.NextFrame();
         _input.ReleaseKey(Keys.E);
         _input.NextFrame(0.1); // 100ms, within 300ms window
-
-        // Second press (double-tap)
         _input.PressKey(Keys.E);
         _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
 
-        Assert.True(_tool.IsTransforming);
         Assert.True(_tool.IsNormalConstrained);
     }
 
@@ -222,14 +224,19 @@ public class ExtrudeToolInputTests
         var face = _mesh.Faces.First(f => f.Id == 0);
         var normal = face.ComputeNormal();
 
-        // Double-tap E
+        // First press starts extrude
         _input.PressKey(Keys.E);
+        _input.SetMousePosition(100, 100);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        // Double-tap to switch to normal mode
         _input.NextFrame();
         _input.ReleaseKey(Keys.E);
         _input.NextFrame(0.1);
         _input.PressKey(Keys.E);
         _input.SetMousePosition(100, 100);
         _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+        Assert.True(_tool.IsNormalConstrained);
 
         // Capture positions of extruded vertices
         var posBefore = _mesh.Vertices.Select(v => v.Position).ToArray();
