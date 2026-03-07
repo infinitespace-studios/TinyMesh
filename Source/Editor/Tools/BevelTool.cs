@@ -59,6 +59,7 @@ public class BevelTool : ITool
         if (input.IsMouseButtonPressed(MouseButton.Left) || input.IsKeyPressed(Keys.Enter))
         {
             mesh.RecalculateNormals();
+            selection.DeselectAll();
             OnMeshModified?.Invoke();
             IsTransforming = false;
             _selectedEdgeIds.Clear();
