@@ -1,3 +1,8 @@
+---
+name: debug-ui
+description: Remote control the running TinyMesh editor via HTTP debug server. Use for taking screenshots, sending commands, checking editor status, and injecting keyboard/mouse input during development and debugging.
+---
+
 # Debug UI — Remote Control, Screenshots & Input Injection
 
 ## Overview
