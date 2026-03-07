@@ -296,6 +296,159 @@ public class BevelTests
             Assert.Contains(f, mesh.Faces);
     }
 
+    // ── Corner vertex bevel (all edges at vertex are beveled) ──
+
+    [Fact]
+    public void BevelEdges_ThreeEdgesAtCubeCorner_ProducesManifoldMesh()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        // Find a vertex and select all 3 edges emanating from it
+        var corner = mesh.Vertices.First();
+        var cornerEdges = mesh.HalfEdges
+            .Where(he => he.Twin != null && he.Face != null && he.Twin.Face != null
+                && (he.Origin.Id == corner.Id || he.Destination.Id == corner.Id))
+            .ToList();
+        // A cube vertex has exactly 3 edges
+        Assert.True(cornerEdges.Count >= 3, $"Expected ≥3 edges at cube corner, got {cornerEdges.Count}");
+
+        MeshOperations.BevelEdges(mesh, cornerEdges, 0.2f);
+
+        Assert.True(mesh.IsManifold(), "Mesh must remain manifold when beveling all edges at a corner");
+    }
+
+    [Fact]
+    public void BevelEdges_ThreeEdgesAtCubeCorner_OriginalVertexRemoved()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        var corner = mesh.Vertices.First();
+        int cornerId = corner.Id;
+        var cornerEdges = mesh.HalfEdges
+            .Where(he => he.Twin != null && he.Face != null && he.Twin.Face != null
+                && (he.Origin.Id == cornerId || he.Destination.Id == cornerId))
+            .ToList();
+
+        MeshOperations.BevelEdges(mesh, cornerEdges, 0.2f);
+
+        // The original corner vertex should no longer be referenced by any half-edge
+        var referencedIds = new HashSet<int>(mesh.HalfEdges.Select(he => he.Origin.Id));
+        Assert.DoesNotContain(cornerId, referencedIds);
+    }
+
+    [Fact]
+    public void BevelEdges_ThreeEdgesAtCubeCorner_SplitVerticesNotAtOriginalPosition()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        var corner = mesh.Vertices.First();
+        var cornerPos = corner.Position;
+        var cornerEdges = mesh.HalfEdges
+            .Where(he => he.Twin != null && he.Face != null && he.Twin.Face != null
+                && (he.Origin.Id == corner.Id || he.Destination.Id == corner.Id))
+            .ToList();
+
+        int vertsBefore = mesh.Vertices.Count;
+        MeshOperations.BevelEdges(mesh, cornerEdges, 0.2f);
+
+        // New vertices should have been added
+        Assert.True(mesh.Vertices.Count > vertsBefore, "Bevel should create new vertices");
+
+        // No referenced vertex should sit exactly at the original corner position
+        var referencedIds = new HashSet<int>(mesh.HalfEdges.Select(he => he.Origin.Id));
+        var referencedVerts = mesh.Vertices.Where(v => referencedIds.Contains(v.Id));
+        foreach (var v in referencedVerts)
+        {
+            float dist = (v.Position - cornerPos).Length();
+            if (dist < 1e-6f)
+                Assert.Fail($"Vertex {v.Id} still sits at original corner position {cornerPos} — corner was not beveled");
+        }
+    }
+
+    [Fact]
+    public void BevelEdges_AllTwelveCubeEdges_ProducesCornerFacesAndManifold()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        // Select ALL edges of the cube (12 unique undirected edges)
+        var edgeSet = new HashSet<(int, int)>();
+        var allEdges = new List<HalfEdge>();
+        foreach (var he in mesh.HalfEdges)
+        {
+            if (he.Twin == null || he.Face == null || he.Twin.Face == null) continue;
+            int a = Math.Min(he.Origin.Id, he.Destination.Id);
+            int b = Math.Max(he.Origin.Id, he.Destination.Id);
+            if (edgeSet.Add((a, b)))
+                allEdges.Add(he);
+        }
+        Assert.Equal(12, allEdges.Count);
+
+        var bevelFaces = MeshOperations.BevelEdges(mesh, allEdges, 0.15f);
+
+        // Should be manifold
+        Assert.True(mesh.IsManifold(), "Cube with all edges beveled must remain manifold");
+
+        // Original cube: 8 vertices, 6 faces, 12 edges
+        // After full bevel: each of 8 corners creates a triangle corner face,
+        // each of 12 edges creates a bevel quad, original 6 faces shrink.
+        // Total faces = 6 (shrunk originals) + 12 (bevel strips) + 8 (corner triangles) = 26
+        Assert.True(mesh.Faces.Count >= 26,
+            $"Expected ≥26 faces (6 originals + 12 bevel + 8 corners), got {mesh.Faces.Count}");
+
+        // No vertex should be at an original cube corner position (all corners beveled)
+        var origCorners = new[]
+        {
+            new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, -0.5f, -0.5f),
+            new Vector3(0.5f, 0.5f, -0.5f), new Vector3(-0.5f, 0.5f, -0.5f),
+            new Vector3(-0.5f, -0.5f, 0.5f), new Vector3(0.5f, -0.5f, 0.5f),
+            new Vector3(0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f),
+        };
+        var referencedIds = new HashSet<int>(mesh.HalfEdges.Select(he => he.Origin.Id));
+        foreach (var v in mesh.Vertices.Where(v => referencedIds.Contains(v.Id)))
+        {
+            foreach (var c in origCorners)
+            {
+                Assert.True((v.Position - c).Length() > 0.01f,
+                    $"Vertex {v.Id} at {v.Position} is at original corner {c} — corner not beveled");
+            }
+        }
+    }
+
+    [Fact]
+    public void BevelEdges_AllTwelveCubeEdges_NoZeroAreaFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        var edgeSet = new HashSet<(int, int)>();
+        var allEdges = new List<HalfEdge>();
+        foreach (var he in mesh.HalfEdges)
+        {
+            if (he.Twin == null || he.Face == null || he.Twin.Face == null) continue;
+            int a = Math.Min(he.Origin.Id, he.Destination.Id);
+            int b = Math.Max(he.Origin.Id, he.Destination.Id);
+            if (edgeSet.Add((a, b)))
+                allEdges.Add(he);
+        }
+
+        MeshOperations.BevelEdges(mesh, allEdges, 0.15f);
+
+        // Every face should have non-zero area
+        foreach (var face in mesh.Faces)
+        {
+            var verts = face.GetVertices().Select(v => v.Position).ToList();
+            if (verts.Count < 3) Assert.Fail($"Face {face.Id} has fewer than 3 vertices");
+
+            // Compute area via cross products of triangle fan
+            float area = 0f;
+            for (int i = 1; i < verts.Count - 1; i++)
+            {
+                var cross = Vector3.Cross(verts[i] - verts[0], verts[i + 1] - verts[0]);
+                area += cross.Length() * 0.5f;
+            }
+            Assert.True(area > 1e-6f, $"Face {face.Id} has zero/degenerate area ({area})");
+        }
+    }
+
     // ── Face color preservation ────────────────────────────────
 
     [Fact]

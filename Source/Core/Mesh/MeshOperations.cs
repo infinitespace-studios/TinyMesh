@@ -633,7 +633,7 @@ public static class MeshOperations
             }
         }
 
-        // 4. Create edge-split vertices.
+        // 4. Create edge-split vertices and corner vertices.
         // For each non-bevel edge from bevel vertex V to neighbor N,
         // insert a new vertex at V + amount * normalize(N - V).
         // This vertex is SHARED by the two faces on either side of that edge.
@@ -669,6 +669,41 @@ public static class MeshOperations
                 if (dir.LengthSquared() > 1e-12f)
                     dir = Vector3.Normalize(dir);
                 edgeSplitVertex[(vertId, neighId)] = mesh.AddVertex(vert.Position + dir * amount);
+            }
+        }
+
+        // 4b. Identify fully-surrounded bevel vertices (ALL neighbors are bevel endpoints)
+        // and create per-face corner vertices offset toward the face interior.
+        var fullySurrounded = new HashSet<int>();
+        foreach (var vertId in bevelVertexOthers.Keys)
+        {
+            var otherEndpoints = bevelVertexOthers[vertId];
+            if (allNeighbors[vertId].All(n => otherEndpoints.Contains(n)))
+                fullySurrounded.Add(vertId);
+        }
+
+        var cornerVertex = new Dictionary<(int vertId, int faceId), Vertex>();
+        foreach (var vertId in fullySurrounded)
+        {
+            var vert = mesh.Vertices.FirstOrDefault(v => v.Id == vertId);
+            if (vert == null) continue;
+
+            foreach (var (faceId, (verts, _, _)) in faceSnapshots)
+            {
+                int idx = verts.FindIndex(v => v.Id == vertId);
+                if (idx < 0) continue;
+
+                var prev = verts[(idx - 1 + verts.Count) % verts.Count];
+                var next = verts[(idx + 1) % verts.Count];
+
+                var dir1 = prev.Position - vert.Position;
+                var dir2 = next.Position - vert.Position;
+                if (dir1.LengthSquared() > 1e-12f) dir1 = Vector3.Normalize(dir1);
+                if (dir2.LengthSquared() > 1e-12f) dir2 = Vector3.Normalize(dir2);
+                var avgDir = dir1 + dir2;
+                if (avgDir.LengthSquared() > 1e-12f) avgDir = Vector3.Normalize(avgDir);
+
+                cornerVertex[(vertId, faceId)] = mesh.AddVertex(vert.Position + avgDir * amount);
             }
         }
 
@@ -712,18 +747,11 @@ public static class MeshOperations
                     edgeSplitVertex.TryGetValue((v.Id, next.Id), out var splitNext))
                     newVerts.Add(splitNext);
 
-                // Both neighbors are bevel endpoints (shared vertex between multiple bevel edges).
-                // V still needs representation — use any available edge-split vertex.
+                // Both neighbors are bevel endpoints — use per-face corner vertex
                 if (otherEndpoints.Contains(prev.Id) && otherEndpoints.Contains(next.Id))
                 {
-                    foreach (var key in edgeSplitVertex.Keys)
-                    {
-                        if (key.Item1 == v.Id)
-                        {
-                            newVerts.Add(edgeSplitVertex[key]);
-                            break;
-                        }
-                    }
+                    if (cornerVertex.TryGetValue((v.Id, faceId), out var cv))
+                        newVerts.Add(cv);
                 }
             }
             if (newVerts.Count >= 3)
@@ -742,10 +770,10 @@ public static class MeshOperations
             if (!faceSnapshots.TryGetValue(f1Id, out var snap1)) continue;
             if (!faceSnapshots.TryGetValue(f2Id, out var snap2)) continue;
 
-            var a1 = FindBevelSplit(aId, bId, snap1.verts, edgeSplitVertex);
-            var b1 = FindBevelSplit(bId, aId, snap1.verts, edgeSplitVertex);
-            var a2 = FindBevelSplit(aId, bId, snap2.verts, edgeSplitVertex);
-            var b2 = FindBevelSplit(bId, aId, snap2.verts, edgeSplitVertex);
+            var a1 = FindBevelSplit(aId, bId, snap1.verts, edgeSplitVertex, cornerVertex, f1Id);
+            var b1 = FindBevelSplit(bId, aId, snap1.verts, edgeSplitVertex, cornerVertex, f1Id);
+            var a2 = FindBevelSplit(aId, bId, snap2.verts, edgeSplitVertex, cornerVertex, f2Id);
+            var b2 = FindBevelSplit(bId, aId, snap2.verts, edgeSplitVertex, cornerVertex, f2Id);
 
             if (a1 == null || b1 == null || a2 == null || b2 == null) continue;
 
@@ -762,6 +790,72 @@ public static class MeshOperations
             }
         }
 
+        // 7b. Create corner faces for fully-surrounded bevel vertices.
+        // Each such vertex becomes a polygon connecting all per-face corner vertices.
+        foreach (var vertId in fullySurrounded)
+        {
+            // Collect corner vertices ordered by walking around the vertex via face adjacency.
+            // Use the edgeData to determine the face ordering around this vertex.
+            var vertFaceIds = new List<int>();
+            foreach (var (faceId, (verts, _, _)) in faceSnapshots)
+            {
+                if (verts.Any(v => v.Id == vertId))
+                    vertFaceIds.Add(faceId);
+            }
+            if (vertFaceIds.Count < 3) continue;
+
+            // Order faces by walking via shared bevel edges.
+            // For each bevel edge from this vertex, find the two adjacent faces.
+            var bevelNeighbors = bevelVertexOthers[vertId];
+            var edgeFaces = new Dictionary<int, List<int>>(); // neighId → [f1Id, f2Id]
+            foreach (var (aId, bId, f1Id, f2Id) in edgeData)
+            {
+                int other = -1;
+                if (aId == vertId) other = bId;
+                else if (bId == vertId) other = aId;
+                if (other < 0) continue;
+                edgeFaces[other] = new List<int> { f1Id, f2Id };
+            }
+
+            // Walk around the vertex: start with first face, find the bevel edge
+            // that connects to the next face, and so on.
+            var orderedFaces = new List<int>();
+            var visitedFaces = new HashSet<int>();
+            var currentFaceId = vertFaceIds[0];
+            for (int step = 0; step < vertFaceIds.Count; step++)
+            {
+                orderedFaces.Add(currentFaceId);
+                visitedFaces.Add(currentFaceId);
+
+                // Find a bevel edge from this vertex whose face pair includes currentFaceId
+                // and the other face hasn't been visited yet.
+                bool found = false;
+                foreach (var (neighId, facePair) in edgeFaces)
+                {
+                    if (!facePair.Contains(currentFaceId)) continue;
+                    int otherFace = facePair[0] == currentFaceId ? facePair[1] : facePair[0];
+                    if (visitedFaces.Contains(otherFace)) continue;
+                    currentFaceId = otherFace;
+                    found = true;
+                    break;
+                }
+                if (!found) break;
+            }
+
+            // Build corner face from ordered corner vertices
+            var cornerVerts = new List<Vertex>();
+            foreach (var fid in orderedFaces)
+            {
+                if (cornerVertex.TryGetValue((vertId, fid), out var cv))
+                    cornerVerts.Add(cv);
+            }
+            if (cornerVerts.Count >= 3)
+            {
+                var cFace = mesh.AddFace(cornerVerts.ToArray());
+                bevelFaces.Add(cFace);
+            }
+        }
+
         // 8. Clean up orphaned original vertices
         var referencedVerts = new HashSet<int>();
         foreach (var he in mesh.HalfEdges)
@@ -775,10 +869,11 @@ public static class MeshOperations
     /// <summary>
     /// For a bevel vertex V in a face containing beveled edge V↔otherBevelId,
     /// find the edge-split vertex on V's non-bevel edge in this face.
-    /// Falls back to any available edge-split vertex when both neighbors are bevel endpoints.
+    /// For fully-surrounded vertices, returns the per-face corner vertex.
     /// </summary>
     private static Vertex FindBevelSplit(int vId, int otherBevelId,
-        List<Vertex> faceVerts, Dictionary<(int, int), Vertex> edgeSplitVertex)
+        List<Vertex> faceVerts, Dictionary<(int, int), Vertex> edgeSplitVertex,
+        Dictionary<(int vertId, int faceId), Vertex> cornerVertex = null, int faceId = -1)
     {
         int idx = faceVerts.FindIndex(v => v.Id == vId);
         if (idx < 0) return null;
@@ -790,7 +885,12 @@ public static class MeshOperations
         if (next.Id == otherBevelId && edgeSplitVertex.TryGetValue((vId, prev.Id), out var sv2))
             return sv2;
 
-        // Shared vertex: both neighbors are bevel endpoints, use any edge-split vertex for V
+        // Fully-surrounded vertex: use per-face corner vertex
+        if (cornerVertex != null && faceId >= 0 &&
+            cornerVertex.TryGetValue((vId, faceId), out var cv))
+            return cv;
+
+        // Legacy fallback for edge cases
         foreach (var kv in edgeSplitVertex)
             if (kv.Key.Item1 == vId) return kv.Value;
         return null;
