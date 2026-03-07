@@ -23,7 +23,7 @@
 ### 🔧 Debug Tooling
 | Feature | Status | Summary |
 |---------|--------|---------|
-| **Debug Server** | ✅ Committed | HTTP debug server on `localhost:9823` — screenshot capture, 35 remote commands, status endpoint. See `.copilot/skills/debug_ui/SKILL.md` |
+| **Debug Server** | ✅ Committed | HTTP debug server on `localhost:9823` — screenshot capture, 35 remote commands, status endpoint. See `.github/skills/debug-ui/SKILL.md` |
 
 ### ✅ Post-Stage Enhancements
 | Feature | Status | Summary |
@@ -281,7 +281,7 @@ Final build verification + commit
 - `Source/UI/DockLayout.cs` — verify extrude menu uses command
 
 ### ⚠️ Verification Protocol
-Use the **debug_ui skill** (`.copilot/skills/debug_ui/SKILL.md`) to verify stages visually:
+Use the **debug-ui skill** (`.github/skills/debug-ui/SKILL.md`) to verify stages visually:
 
 ```bash
 # 1. Start the app, then verify it's running
@@ -350,7 +350,7 @@ Tests/ (119 tests total)
 ├── Editor/SelectionTests.cs
 └── IO/TinyMeshFormatTests.cs, ObjImportExportTests.cs, GltfImportExportTests.cs
 
-.copilot/skills/debug_ui/SKILL.md          (debug server skill documentation)
+.github/skills/debug-ui/SKILL.md           (debug server skill documentation)
 ```
 [S3] = Added in Session 3
 
