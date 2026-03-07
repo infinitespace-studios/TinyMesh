@@ -17,6 +17,9 @@ public class ExtrudeTool : ITool
     public bool IsActive { get; private set; }
     public bool IsTransforming { get; private set; }
 
+    /// <summary>True when extruding along face normal (double-tap E).</summary>
+    public bool IsNormalConstrained { get; private set; }
+
     private List<Vertex> _extrudedVertices = new();
     private Vector3 _extrudeNormal;
     private float _extrudeDistance;
@@ -36,6 +39,7 @@ public class ExtrudeTool : ITool
     {
         IsActive = false;
         IsTransforming = false;
+        IsNormalConstrained = false;
         _axisConstraint = null;
     }
 
@@ -48,6 +52,7 @@ public class ExtrudeTool : ITool
             if (input.IsKeyPressed(Keys.E) && selection.HasSelection &&
                 selection.CurrentMode == SelectionMode.Face)
             {
+                IsNormalConstrained = input.IsKeyDoubleTapped(Keys.E);
                 BeginExtrude(selection, mesh);
             }
             return;
@@ -59,6 +64,7 @@ public class ExtrudeTool : ITool
             mesh.RecalculateNormals();
             OnMeshModified?.Invoke();
             IsTransforming = false;
+            IsNormalConstrained = false;
             _extrudedVertices.Clear();
             _axisConstraint = null;
             return;
@@ -70,36 +76,53 @@ public class ExtrudeTool : ITool
             if (_commandPushed)
                 _commandStack.Undo();
             IsTransforming = false;
+            IsNormalConstrained = false;
             _extrudedVertices.Clear();
             _axisConstraint = null;
             OnMeshModified?.Invoke();
             return;
         }
 
-        // Axis constraints: X/Y/Z for single axis, Shift+X/Y/Z for plane (exclude axis)
-        bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
-        if (input.IsKeyPressed(Keys.X))
-            _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
-        else if (input.IsKeyPressed(Keys.Y))
-            _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
-        else if (input.IsKeyPressed(Keys.Z))
-            _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
+        // Axis constraints (only in free mode, not normal-constrained)
+        if (!IsNormalConstrained)
+        {
+            bool shift = input.IsKeyDown(Keys.LeftShift) || input.IsKeyDown(Keys.RightShift);
+            if (input.IsKeyPressed(Keys.X))
+                _axisConstraint = shift ? new Vector3(0, 1, 1) : Vector3.UnitX;
+            else if (input.IsKeyPressed(Keys.Y))
+                _axisConstraint = shift ? new Vector3(1, 0, 1) : Vector3.UnitY;
+            else if (input.IsKeyPressed(Keys.Z))
+                _axisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
+        }
 
-        // Move extruded vertices in camera-relative direction of mouse movement
+        // Move extruded vertices
         var mouseDelta = input.MouseDelta;
         if (mouseDelta.LengthSquared() > 0f)
         {
             float sensitivity = 0.002f * camera.Distance;
-            Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
-            Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-            Vector3 up = Vector3.Cross(right, forward);
-            Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            Vector3 movement;
 
-            if (_axisConstraint.HasValue)
+            if (IsNormalConstrained)
             {
-                var c = _axisConstraint.Value;
-                movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
+                // Mouse X controls distance along face normal
+                float delta = mouseDelta.X * sensitivity;
+                movement = _extrudeNormal * delta;
             }
+            else
+            {
+                // Camera-relative movement
+                Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
+                Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
+                Vector3 up = Vector3.Cross(right, forward);
+                movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+
+                if (_axisConstraint.HasValue)
+                {
+                    var c = _axisConstraint.Value;
+                    movement = new Vector3(movement.X * c.X, movement.Y * c.Y, movement.Z * c.Z);
+                }
+            }
+
             foreach (var v in _extrudedVertices)
             {
                 v.Position += movement;

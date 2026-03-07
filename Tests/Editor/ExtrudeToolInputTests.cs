@@ -193,4 +193,81 @@ public class ExtrudeToolInputTests
 
         Assert.True(_meshModifiedCount > 0);
     }
+
+    // ── Double-tap E: extrude along face normal ────────────────
+
+    [Fact]
+    public void DoubleTapE_StartsNormalConstrainedExtrude()
+    {
+        _selection.Select(0);
+
+        // First press
+        _input.PressKey(Keys.E);
+        _input.NextFrame();
+        _input.ReleaseKey(Keys.E);
+        _input.NextFrame(0.1); // 100ms, within 300ms window
+
+        // Second press (double-tap)
+        _input.PressKey(Keys.E);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        Assert.True(_tool.IsTransforming);
+        Assert.True(_tool.IsNormalConstrained);
+    }
+
+    [Fact]
+    public void DoubleTapE_MouseMovesAlongNormal()
+    {
+        _selection.Select(0);
+        var face = _mesh.Faces.First(f => f.Id == 0);
+        var normal = face.ComputeNormal();
+
+        // Double-tap E
+        _input.PressKey(Keys.E);
+        _input.NextFrame();
+        _input.ReleaseKey(Keys.E);
+        _input.NextFrame(0.1);
+        _input.PressKey(Keys.E);
+        _input.SetMousePosition(100, 100);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        // Capture positions of extruded vertices
+        var posBefore = _mesh.Vertices.Select(v => v.Position).ToArray();
+
+        // Move mouse horizontally
+        _input.NextFrame();
+        _input.ReleaseKey(Keys.E);
+        _input.SetMousePosition(200, 100);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        // At least one vertex should have moved
+        bool anyMoved = false;
+        for (int i = 0; i < posBefore.Length && i < _mesh.Vertices.Count; i++)
+        {
+            var delta = _mesh.Vertices[i].Position - posBefore[i];
+            if (delta.LengthSquared() > 1e-10f)
+            {
+                anyMoved = true;
+                // Movement should be along the face normal direction
+                var normalizedDelta = Vector3.Normalize(delta);
+                float dot = MathF.Abs(Vector3.Dot(normalizedDelta, normal));
+                Assert.True(dot > 0.99f,
+                    $"Vertex movement {delta} should be along normal {normal}, dot={dot}");
+                break;
+            }
+        }
+        Assert.True(anyMoved, "At least one vertex should have moved");
+    }
+
+    [Fact]
+    public void SingleTapE_IsNotNormalConstrained()
+    {
+        _selection.Select(0);
+
+        _input.PressKey(Keys.E);
+        _tool.Update(_input, _camera, _selection, _mesh, _gameTime);
+
+        Assert.True(_tool.IsTransforming);
+        Assert.False(_tool.IsNormalConstrained);
+    }
 }
