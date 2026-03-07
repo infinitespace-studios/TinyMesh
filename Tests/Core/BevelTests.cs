@@ -204,6 +204,62 @@ public class BevelTests
         Assert.True(mesh.IsManifold());
     }
 
+    [Fact]
+    public void BevelEdges_TwoAdjacentEdges_SharedVertexNotAtOriginalPosition()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        // Find two edges sharing a vertex
+        var e1 = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+        var sharedVert = e1.Origin;
+        var sharedPos = sharedVert.Position;
+        var sharedVertId = sharedVert.Id;
+        var e2 = mesh.HalfEdges.First(he =>
+            he != e1 && he.Twin != null && he.Face != null && he.Twin.Face != null
+            && (he.Origin.Id == sharedVertId || he.Destination.Id == sharedVertId));
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { e1, e2 }, 0.2f);
+
+        // The shared vertex should be removed or no longer referenced
+        var referencedIds = new HashSet<int>(mesh.HalfEdges.Select(he => he.Origin.Id));
+        Assert.DoesNotContain(sharedVertId, referencedIds);
+
+        // No vertex should sit at the original shared position
+        foreach (var v in mesh.Vertices.Where(v => referencedIds.Contains(v.Id)))
+        {
+            Assert.True((v.Position - sharedPos).Length() > 0.01f,
+                $"Vertex {v.Id} at {v.Position} is at original shared vertex position {sharedPos}");
+        }
+    }
+
+    [Fact]
+    public void BevelEdges_TwoAdjacentEdges_NoZeroAreaFaces()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+
+        var e1 = mesh.HalfEdges.First(he => he.Twin != null && he.Face != null && he.Twin.Face != null);
+        var sharedVertId = e1.Origin.Id;
+        var e2 = mesh.HalfEdges.First(he =>
+            he != e1 && he.Twin != null && he.Face != null && he.Twin.Face != null
+            && (he.Origin.Id == sharedVertId || he.Destination.Id == sharedVertId));
+
+        MeshOperations.BevelEdges(mesh, new List<HalfEdge> { e1, e2 }, 0.2f);
+
+        foreach (var face in mesh.Faces)
+        {
+            var verts = face.GetVertices().Select(v => v.Position).ToList();
+            Assert.True(verts.Count >= 3, $"Face {face.Id} has fewer than 3 vertices");
+
+            float area = 0f;
+            for (int i = 1; i < verts.Count - 1; i++)
+            {
+                var cross = Vector3.Cross(verts[i] - verts[0], verts[i + 1] - verts[0]);
+                area += cross.Length() * 0.5f;
+            }
+            Assert.True(area > 1e-6f, $"Face {face.Id} has zero/degenerate area ({area})");
+        }
+    }
+
     // ── Boundary edge ──────────────────────────────────────────────
 
     [Fact]

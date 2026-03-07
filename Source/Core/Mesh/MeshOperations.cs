@@ -672,8 +672,10 @@ public static class MeshOperations
             }
         }
 
-        // 4b. Identify fully-surrounded bevel vertices (ALL neighbors are bevel endpoints)
-        // and create per-face corner vertices offset toward the face interior.
+        // 4b. Create per-face corner vertices for bevel vertices where BOTH neighbors
+        // within a face are bevel endpoints. This handles both "fully-surrounded"
+        // vertices (all edges beveled) and "partially-surrounded" vertices (e.g., 2
+        // of 3 edges at a cube corner beveled — the face between those 2 edges needs it).
         var fullySurrounded = new HashSet<int>();
         foreach (var vertId in bevelVertexOthers.Keys)
         {
@@ -683,10 +685,11 @@ public static class MeshOperations
         }
 
         var cornerVertex = new Dictionary<(int vertId, int faceId), Vertex>();
-        foreach (var vertId in fullySurrounded)
+        foreach (var vertId in bevelVertexOthers.Keys)
         {
             var vert = mesh.Vertices.FirstOrDefault(v => v.Id == vertId);
             if (vert == null) continue;
+            var otherEndpoints = bevelVertexOthers[vertId];
 
             foreach (var (faceId, (verts, _, _)) in faceSnapshots)
             {
@@ -695,6 +698,10 @@ public static class MeshOperations
 
                 var prev = verts[(idx - 1 + verts.Count) % verts.Count];
                 var next = verts[(idx + 1) % verts.Count];
+
+                // Only needed when BOTH face-neighbors are bevel endpoints
+                if (!otherEndpoints.Contains(prev.Id) || !otherEndpoints.Contains(next.Id))
+                    continue;
 
                 var dir1 = prev.Position - vert.Position;
                 var dir2 = next.Position - vert.Position;
