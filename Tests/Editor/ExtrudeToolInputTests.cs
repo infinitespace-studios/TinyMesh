@@ -241,7 +241,7 @@ public class ExtrudeToolInputTests
         // Capture positions of extruded vertices
         var posBefore = _mesh.Vertices.Select(v => v.Position).ToArray();
 
-        // Move mouse horizontally
+        // Move mouse horizontally (right = extrude outward)
         _input.NextFrame();
         _input.ReleaseKey(Keys.E);
         _input.SetMousePosition(200, 100);

@@ -110,8 +110,8 @@ public class ExtrudeTool : ITool
 
             if (IsNormalConstrained)
             {
-                // Mouse X controls distance along face normal
-                float delta = mouseDelta.X * sensitivity;
+                // Mouse X controls distance along face normal (right = outward)
+                float delta = -mouseDelta.X * sensitivity;
                 movement = _extrudeNormal * delta;
             }
             else
