@@ -8,7 +8,10 @@
 #endif
 
 float4x4 WorldViewProjection;
+float4x4 World;
 float4 LineColor = float4(0.102, 0.102, 0.157, 1.0);
+float4 ClipPlane = float4(0, 0, 0, 0);
+float ClipEnabled = 0;
 
 struct VertexShaderInput
 {
@@ -18,17 +21,22 @@ struct VertexShaderInput
 struct VertexShaderOutput
 {
 	float4 Position : SV_POSITION;
+	float4 WorldPosition : TEXCOORD0;
 };
 
 VertexShaderOutput MainVS(VertexShaderInput input)
 {
 	VertexShaderOutput output;
 	output.Position = mul(input.Position, WorldViewProjection);
+	output.WorldPosition = mul(input.Position, World);
 	return output;
 }
 
 float4 MainPS(VertexShaderOutput input) : COLOR
 {
+	if (ClipEnabled > 0.5)
+		clip(dot(input.WorldPosition, ClipPlane));
+
 	return LineColor;
 }
 

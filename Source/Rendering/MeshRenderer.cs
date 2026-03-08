@@ -201,6 +201,20 @@ namespace TinyMesh.Rendering
 
                     _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
 
+                    // When mirror is enabled, clip the primary mesh to show only the positive side
+                    if (obj.MirrorEnabled)
+                    {
+                        var clipPlane = obj.MirrorAxis switch
+                        {
+                            MirrorAxis.X => new Vector4(1, 0, 0, 0),
+                            MirrorAxis.Y => new Vector4(0, 1, 0, 0),
+                            MirrorAxis.Z => new Vector4(0, 0, 1, 0),
+                            _ => Vector4.Zero
+                        };
+                        _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(clipPlane);
+                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+                    }
+
                     _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
 
                     if (isXRay)
@@ -219,6 +233,10 @@ namespace TinyMesh.Rendering
                         pass.Apply();
                         _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
+
+                    // Disable clip plane after primary solid render
+                    if (obj.MirrorEnabled)
+                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
 
                 // Draw wireframe edges — always drawn in Wireframe mode, otherwise respects EnableWireframe
@@ -228,10 +246,25 @@ namespace TinyMesh.Rendering
 
                     var wvp = obj.Transform * camera.View * camera.Projection;
                     _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(wvp);
+                    _edgeOutlineEffect.Parameters["World"]?.SetValue(obj.Transform);
 
                     var edgeColorVec = obj.IsSelected ? Theme.SelectEdge : Theme.MeshEdge;
                     _edgeOutlineEffect.Parameters["LineColor"].SetValue(
                         new Vector4(edgeColorVec.X, edgeColorVec.Y, edgeColorVec.Z, edgeColorVec.W));
+
+                    // When mirror is enabled, clip wireframe to positive side too
+                    if (obj.MirrorEnabled)
+                    {
+                        var clipPlane = obj.MirrorAxis switch
+                        {
+                            MirrorAxis.X => new Vector4(1, 0, 0, 0),
+                            MirrorAxis.Y => new Vector4(0, 1, 0, 0),
+                            MirrorAxis.Z => new Vector4(0, 0, 1, 0),
+                            _ => Vector4.Zero
+                        };
+                        _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(clipPlane);
+                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+                    }
 
                     _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     _graphicsDevice.RasterizerState = WireRasterizerState;
@@ -242,9 +275,12 @@ namespace TinyMesh.Rendering
                         pass.Apply();
                         _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                     }
+
+                    if (obj.MirrorEnabled)
+                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
 
-                // Mirror preview: draw the mesh a second time with flipped axis
+                // Mirror preview: draw the mesh a second time, mirrored on the GLOBAL axis
                 if (obj.MirrorEnabled && buffers.SolidTriangleCount > 0)
                 {
                     var mirrorScale = obj.MirrorAxis switch
@@ -254,7 +290,17 @@ namespace TinyMesh.Rendering
                         MirrorAxis.Z => Matrix.CreateScale(1, 1, -1),
                         _ => Matrix.Identity
                     };
-                    var mirrorTransform = mirrorScale * obj.Transform;
+                    // Global axis mirror: transform to world first, then flip
+                    var mirrorTransform = obj.Transform * mirrorScale;
+
+                    // Clip plane for mirror ghost: show only the negative side (opposite of primary)
+                    var mirrorClipPlane = obj.MirrorAxis switch
+                    {
+                        MirrorAxis.X => new Vector4(-1, 0, 0, 0),
+                        MirrorAxis.Y => new Vector4(0, -1, 0, 0),
+                        MirrorAxis.Z => new Vector4(0, 0, -1, 0),
+                        _ => Vector4.Zero
+                    };
 
                     if (drawSolid)
                     {
@@ -262,6 +308,8 @@ namespace TinyMesh.Rendering
                         _graphicsDevice.Indices = buffers.SolidIB;
                         _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
                         _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
+                        _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
+                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
                         _graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
                         _graphicsDevice.BlendState = BlendState.AlphaBlend;
                         _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
@@ -271,6 +319,8 @@ namespace TinyMesh.Rendering
                             pass.Apply();
                             _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                         }
+
+                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                     }
 
                     if (drawWire && buffers.WireLineCount > 0)
@@ -278,7 +328,10 @@ namespace TinyMesh.Rendering
                         _graphicsDevice.SetVertexBuffer(buffers.WireVB);
                         var mirrorWvp = mirrorTransform * camera.View * camera.Projection;
                         _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(mirrorWvp);
+                        _edgeOutlineEffect.Parameters["World"]?.SetValue(mirrorTransform);
                         _edgeOutlineEffect.Parameters["LineColor"].SetValue(new Vector4(0.5f, 0.7f, 1.0f, 0.5f));
+                        _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
+                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
                         _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                         _graphicsDevice.RasterizerState = WireRasterizerState;
                         _graphicsDevice.BlendState = BlendState.AlphaBlend;
@@ -288,6 +341,8 @@ namespace TinyMesh.Rendering
                             pass.Apply();
                             _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                         }
+
+                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                     }
 
                     // Restore tint color for next object

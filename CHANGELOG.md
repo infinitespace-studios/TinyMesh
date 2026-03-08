@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 7 unit tests for inset operations
 
 ### Fixed
+- Mirror system now operates on global world axis instead of local mesh axis
+- Mirror preview now clips the mesh at the mirror plane, showing only the "source" half plus a ghost of the mirrored half (instead of duplicating the entire mesh)
+- Mirror Apply operation transforms vertices to world space before mirroring, then back to local space
+- Added clip plane support to FlatShading and EdgeOutline shaders for mirror visualization
 - "Origin to Geometry Center" now visually updates the viewport (missing MarkDirty call)
 - "Origin to World Origin" now correctly moves the object origin to world (0,0,0), offsetting vertices so the mesh stays in place
 

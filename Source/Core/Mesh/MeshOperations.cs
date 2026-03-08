@@ -985,14 +985,42 @@ public static class MeshOperations
     }
 
     /// <summary>
-    /// Applies a mirror operation to the mesh across the given axis.
-    /// Duplicates all geometry to the other side of the mirror plane (through origin),
-    /// clips vertices that cross the plane, then welds seam vertices.
+    /// Applies a mirror operation to the mesh across the given global axis.
+    /// Transforms vertices to world space using the object transform, mirrors around
+    /// the world origin, then transforms back to local space.
+    /// Duplicates geometry to the other side, clips vertices crossing the plane, then welds seam vertices.
     /// </summary>
     /// <param name="mesh">The mesh to mirror</param>
     /// <param name="axis">0=X, 1=Y, 2=Z — the axis perpendicular to the mirror plane</param>
+    /// <param name="worldTransform">The object's world transform matrix</param>
     /// <param name="weldThreshold">Distance threshold for welding seam vertices (default 0.001)</param>
+    public static void ApplyMirror(HalfEdgeMesh mesh, int axis, Matrix worldTransform, float weldThreshold = 0.001f)
+    {
+        if (axis < 0 || axis > 2)
+            throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be 0 (X), 1 (Y), or 2 (Z).");
+
+        // Transform all vertices to world space
+        var inverseWorld = Matrix.Invert(worldTransform);
+        foreach (var v in mesh.Vertices)
+            v.Position = Vector3.Transform(v.Position, worldTransform);
+
+        // Mirror around world origin
+        ApplyMirrorLocal(mesh, axis, weldThreshold);
+
+        // Transform all vertices back to local space
+        foreach (var v in mesh.Vertices)
+            v.Position = Vector3.Transform(v.Position, inverseWorld);
+    }
+
+    /// <summary>
+    /// Applies a mirror operation in local space (around the mesh's local origin).
+    /// </summary>
     public static void ApplyMirror(HalfEdgeMesh mesh, int axis, float weldThreshold = 0.001f)
+    {
+        ApplyMirrorLocal(mesh, axis, weldThreshold);
+    }
+
+    private static void ApplyMirrorLocal(HalfEdgeMesh mesh, int axis, float weldThreshold)
     {
         if (axis < 0 || axis > 2)
             throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be 0 (X), 1 (Y), or 2 (Z).");
