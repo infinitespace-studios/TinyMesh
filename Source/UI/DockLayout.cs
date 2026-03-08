@@ -287,6 +287,15 @@ public static class DockLayout
                     InvalidateAfterMeshOp(editorState);
                 }
             }
+            if (ImGui.MenuItem("Inset", "I", false, inEditMode && activeMesh != null))
+            {
+                var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
+                if (selectedFaces.Count > 0)
+                {
+                    editorState.CommandStack.Execute(new InsetCommand(activeMesh, selectedFaces));
+                    InvalidateAfterMeshOp(editorState);
+                }
+            }
             if (ImGui.MenuItem("Subdivide", "", false, inEditMode && activeMesh != null))
             {
                 var selectedFaces = editorState.SelectionManager.GetSelectedFaces(activeMesh).ToList();
@@ -512,6 +521,15 @@ public static class DockLayout
                         if (faces.Count > 0)
                         {
                             editorState.CommandStack.Execute(new ExtrudeCommand(ctxMesh, faces));
+                            InvalidateAfterMeshOp(editorState);
+                        }
+                    }
+                    if (ImGui.MenuItem("Inset"))
+                    {
+                        var faces = editorState.SelectionManager.GetSelectedFaces(ctxMesh).ToList();
+                        if (faces.Count > 0)
+                        {
+                            editorState.CommandStack.Execute(new InsetCommand(ctxMesh, faces));
                             InvalidateAfterMeshOp(editorState);
                         }
                     }

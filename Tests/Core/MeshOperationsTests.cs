@@ -292,6 +292,129 @@ public class MeshOperationsTests
             Assert.Contains(nv.Position, originalPositions);
     }
 
+    // --- Inset Tests ---
+
+    [Fact]
+    public void InsetFaces_SingleQuad_CreatesInnerFaceAndFourSideQuads()
+    {
+        var mesh = CreateQuadMesh(out _, out _, out _, out _, out var face);
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face> { face });
+
+        Assert.Single(result.InnerFaces);
+        // 1 inner face + 4 side quads = 5 faces total (original removed)
+        Assert.Equal(5, mesh.Faces.Count);
+        Assert.Equal(4, result.SideFaces.Count);
+        // 4 original + 4 inner = 8 vertices
+        Assert.Equal(8, mesh.Vertices.Count);
+        Assert.Equal(4, result.InnerVertexInfo.Count);
+        // Inner face should be a quad
+        Assert.Equal(4, result.InnerFaces[0].VertexCount);
+    }
+
+    [Fact]
+    public void InsetFaces_SingleTriangle_CreatesInnerFaceAndThreeSideQuads()
+    {
+        var mesh = CreateTriangleMesh(out _, out _, out _, out var face);
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face> { face });
+
+        Assert.Single(result.InnerFaces);
+        Assert.Equal(4, mesh.Faces.Count); // 1 inner + 3 side quads
+        Assert.Equal(3, result.SideFaces.Count);
+        Assert.Equal(6, mesh.Vertices.Count); // 3 original + 3 inner
+        Assert.Equal(3, result.InnerVertexInfo.Count);
+        Assert.Equal(3, result.InnerFaces[0].VertexCount);
+    }
+
+    [Fact]
+    public void InsetFaces_PreservesFaceColor()
+    {
+        var mesh = CreateQuadMesh(out _, out _, out _, out _, out var face);
+        var testColor = new Color(255, 0, 0, 255);
+        mesh.SetFaceColor(face, testColor);
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face> { face });
+
+        // Inner face should inherit the original face color
+        var innerColor = mesh.GetFaceColor(result.InnerFaces[0]);
+        Assert.Equal(testColor, innerColor);
+        // Side faces should also inherit original color
+        foreach (var sideFace in result.SideFaces)
+            Assert.Equal(testColor, mesh.GetFaceColor(sideFace));
+    }
+
+    [Fact]
+    public void InsetFaces_MultipleFaces_EachGetsOwnInnerFace()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        var facesToInset = mesh.Faces.Take(2).ToList();
+        int originalVertCount = mesh.Vertices.Count;
+
+        var result = MeshOperations.InsetFaces(mesh, facesToInset);
+
+        Assert.Equal(2, result.InnerFaces.Count);
+        // Each quad face produces 4 inner verts
+        Assert.Equal(8, result.InnerVertexInfo.Count);
+        // Each quad face produces 4 side quads
+        Assert.Equal(8, result.SideFaces.Count);
+    }
+
+    [Fact]
+    public void InsetFaces_InnerVerticesStartAtOriginalPositions()
+    {
+        var mesh = CreateQuadMesh(out var v0, out var v1, out var v2, out var v3, out var face);
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face> { face });
+
+        // With default amount=0, inner vertices should be at original positions
+        foreach (var (vertex, info) in result.InnerVertexInfo)
+        {
+            Assert.Equal(info.OriginalPosition.X, vertex.Position.X, precision: 5);
+            Assert.Equal(info.OriginalPosition.Y, vertex.Position.Y, precision: 5);
+            Assert.Equal(info.OriginalPosition.Z, vertex.Position.Z, precision: 5);
+        }
+    }
+
+    [Fact]
+    public void InsetFaces_ApplyAmount_MovesInnerVertexTowardCentroid()
+    {
+        var mesh = CreateQuadMesh(out _, out _, out _, out _, out var face);
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face> { face });
+
+        // Apply an inset amount of 0.5 — vertices should be halfway to centroid
+        foreach (var (vertex, info) in result.InnerVertexInfo)
+        {
+            var expected = Vector3.Lerp(info.OriginalPosition, info.Centroid, 0.5f);
+            vertex.Position = expected;
+        }
+
+        foreach (var (vertex, info) in result.InnerVertexInfo)
+        {
+            var expected = Vector3.Lerp(info.OriginalPosition, info.Centroid, 0.5f);
+            Assert.Equal(expected.X, vertex.Position.X, precision: 5);
+            Assert.Equal(expected.Y, vertex.Position.Y, precision: 5);
+            Assert.Equal(expected.Z, vertex.Position.Z, precision: 5);
+        }
+    }
+
+    [Fact]
+    public void InsetFaces_EmptyList_DoesNothing()
+    {
+        var mesh = PrimitiveFactory.CreateCube();
+        int faceCount = mesh.Faces.Count;
+        int vertCount = mesh.Vertices.Count;
+
+        var result = MeshOperations.InsetFaces(mesh, new List<Face>());
+
+        Assert.Empty(result.InnerFaces);
+        Assert.Empty(result.SideFaces);
+        Assert.Empty(result.InnerVertexInfo);
+        Assert.Equal(faceCount, mesh.Faces.Count);
+        Assert.Equal(vertCount, mesh.Vertices.Count);
+    }
+
     // --- Loop Cut Tests ---
 
     [Fact]

@@ -12,6 +12,22 @@ public enum MergeMode
     AtLast
 }
 
+/// <summary>
+/// Result of an InsetFaces operation, providing references needed for interactive adjustment.
+/// </summary>
+public class InsetResult
+{
+    public List<Face> InnerFaces { get; } = new();
+    public List<Face> SideFaces { get; } = new();
+    public Dictionary<Vertex, InsetVertexInfo> InnerVertexInfo { get; } = new();
+}
+
+public struct InsetVertexInfo
+{
+    public Vector3 OriginalPosition;
+    public Vector3 Centroid;
+}
+
 public static class MeshOperations
 {
     /// <summary>
@@ -78,6 +94,71 @@ public static class MeshOperations
         }
 
         return newTopFaces;
+    }
+
+    /// <summary>
+    /// Insets each selected face individually — creates a smaller inner face connected
+    /// to the original boundary by quad side-faces. Inner vertices start at the original
+    /// positions (amount 0) so the caller can interactively lerp toward the centroid.
+    /// </summary>
+    public static InsetResult InsetFaces(HalfEdgeMesh mesh, List<Face> faces)
+    {
+        var result = new InsetResult();
+        if (faces.Count == 0) return result;
+
+        // Collect geometry data before any modification
+        var faceData = new List<(List<Vertex> verts, Vector3 centroid, Color color, Vector2 paletteUV)>();
+        foreach (var face in faces)
+        {
+            var verts = face.GetVertices().ToList();
+            var centroid = face.ComputeCentroid();
+            var color = mesh.GetFaceColor(face);
+            var paletteUV = mesh.GetFacePaletteUV(face);
+            faceData.Add((verts, centroid, color, paletteUV));
+        }
+
+        // Remove original faces
+        foreach (var face in faces)
+            mesh.RemoveFace(face);
+
+        // Create inset geometry for each face
+        foreach (var (verts, centroid, color, paletteUV) in faceData)
+        {
+            int n = verts.Count;
+
+            // Create inner vertices at original positions (amount=0)
+            var innerVerts = new List<Vertex>();
+            for (int i = 0; i < n; i++)
+            {
+                var iv = mesh.AddVertex(verts[i].Position);
+                innerVerts.Add(iv);
+                result.InnerVertexInfo[iv] = new InsetVertexInfo
+                {
+                    OriginalPosition = verts[i].Position,
+                    Centroid = centroid
+                };
+            }
+
+            // Create inner face (same winding as original)
+            var innerFace = mesh.AddFace(innerVerts.ToArray());
+            mesh.SetFaceColor(innerFace, color);
+            mesh.SetFacePaletteUV(innerFace, paletteUV);
+            result.InnerFaces.Add(innerFace);
+
+            // Create side quad faces connecting outer edge to inner edge
+            for (int i = 0; i < n; i++)
+            {
+                int next = (i + 1) % n;
+                // Quad: outerCurrent → outerNext → innerNext → innerCurrent
+                var sideFace = mesh.AddFace(verts[i], verts[next], innerVerts[next], innerVerts[i]);
+                mesh.SetFaceColor(sideFace, color);
+                mesh.SetFacePaletteUV(sideFace, paletteUV);
+                result.SideFaces.Add(sideFace);
+            }
+        }
+
+        mesh.RecalculateNormals();
+        return result;
     }
 
     /// <summary>

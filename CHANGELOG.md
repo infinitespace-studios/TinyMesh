@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Inset Face tool (I key in Face edit mode) — creates smaller inner faces connected by side quads
+- Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
+- InsetCommand for full undo/redo support
+- Inset added to Mesh menu and right-click context menu
+- 7 unit tests for inset operations
+
 ### Fixed
 - "Origin to Geometry Center" now visually updates the viewport (missing MarkDirty call)
 - "Origin to World Origin" now correctly moves the object origin to world (0,0,0), offsetting vertices so the mesh stays in place
