@@ -817,8 +817,10 @@ public class EditorState : IDisposable
             }
         }
 
-        // Draw armature bones
-        if (Scene.ActiveObject?.Armature != null)
+        // Draw armature bones only in modes where they're relevant
+        if (Scene.ActiveObject?.Armature != null &&
+            (CurrentMode == EditorMode.ArmatureEdit || CurrentMode == EditorMode.Pose ||
+             CurrentMode == EditorMode.WeightPaint || CurrentMode == EditorMode.Animate))
         {
             BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId, _boneSelectTool.HoveredBoneId);
 
