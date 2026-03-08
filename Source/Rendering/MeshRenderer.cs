@@ -202,7 +202,7 @@ namespace TinyMesh.Rendering
             }
 
             // --- Batched rendering: group by GPU state to minimize rasterizer switches ---
-            // Pass 1: All solid meshes — RasterizerState set once
+            // Pass 1: All solid meshes — RasterizerState set once, NoClip technique
             if (drawSolid)
             {
                 _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
@@ -229,8 +229,12 @@ namespace TinyMesh.Rendering
 
                     if (obj.MirrorEnabled)
                     {
+                        _flatShadingEffect.CurrentTechnique = _flatShadingEffect.Techniques["FlatShaded"];
                         _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(GetMirrorClipPlane(obj.MirrorAxis));
-                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+                    }
+                    else
+                    {
+                        _flatShadingEffect.CurrentTechnique = _flatShadingEffect.Techniques["FlatShadedNoClip"];
                     }
 
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
@@ -238,13 +242,10 @@ namespace TinyMesh.Rendering
                         pass.Apply();
                         _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
-
-                    if (obj.MirrorEnabled)
-                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
             }
 
-            // Pass 2: All wireframe edges — RasterizerState set once
+            // Pass 2: All wireframe edges — RasterizerState set once, NoClip technique
             if (drawWire)
             {
                 _graphicsDevice.DepthStencilState = DepthStencilState.Default;
@@ -268,8 +269,12 @@ namespace TinyMesh.Rendering
 
                     if (obj.MirrorEnabled)
                     {
+                        _edgeOutlineEffect.CurrentTechnique = _edgeOutlineEffect.Techniques["EdgeOutlineDrawing"];
                         _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(GetMirrorClipPlane(obj.MirrorAxis));
-                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+                    }
+                    else
+                    {
+                        _edgeOutlineEffect.CurrentTechnique = _edgeOutlineEffect.Techniques["EdgeOutlineDrawingNoClip"];
                     }
 
                     foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
@@ -277,18 +282,16 @@ namespace TinyMesh.Rendering
                         pass.Apply();
                         _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                     }
-
-                    if (obj.MirrorEnabled)
-                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
             }
 
-            // Pass 3: All mirror solid previews — RasterizerState set once
+            // Pass 3: All mirror solid previews — Clip technique
             if (drawSolid)
             {
                 _graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
                 _graphicsDevice.BlendState = BlendState.AlphaBlend;
                 _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+                _flatShadingEffect.CurrentTechnique = _flatShadingEffect.Techniques["FlatShaded"];
 
                 foreach (var obj in visibleObjects)
                 {
@@ -303,26 +306,24 @@ namespace TinyMesh.Rendering
                     _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
                     _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
                     _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
-                    _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
 
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
                     {
                         pass.Apply();
                         _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
-
-                    _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
 
                 _flatShadingEffect.Parameters["TintColor"]?.SetValue(defaultTint);
             }
 
-            // Pass 4: All mirror wireframe previews — RasterizerState set once
+            // Pass 4: All mirror wireframe previews — Clip technique
             if (drawWire)
             {
                 _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                 _graphicsDevice.RasterizerState = WireRasterizerState;
                 _graphicsDevice.BlendState = BlendState.AlphaBlend;
+                _edgeOutlineEffect.CurrentTechnique = _edgeOutlineEffect.Techniques["EdgeOutlineDrawing"];
 
                 foreach (var obj in visibleObjects)
                 {
@@ -339,15 +340,12 @@ namespace TinyMesh.Rendering
                     _edgeOutlineEffect.Parameters["World"]?.SetValue(mirrorTransform);
                     _edgeOutlineEffect.Parameters["LineColor"].SetValue(new Vector4(0.5f, 0.7f, 1.0f, 0.5f));
                     _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
-                    _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
 
                     foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
                     {
                         pass.Apply();
                         _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                     }
-
-                    _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
             }
 
