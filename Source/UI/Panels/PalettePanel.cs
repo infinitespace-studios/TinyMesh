@@ -30,6 +30,12 @@ public class PalettePanel
     private int _selectedX;
     private int _selectedY;
 
+    private float _zoom = 1f;
+    private Vector2 _scrollOffset = Vector2.Zero;
+    private const float MinZoom = 0.5f;
+    private const float MaxZoom = 10f;
+    private const float BaseDisplayWidth = 512f;
+
     public void Render(PaletteManager palette, ImGuiRenderer imGuiRenderer)
     {
         ImGui.Begin("Palette");
@@ -48,10 +54,51 @@ public class PalettePanel
             _textureBound = true;
         }
 
-        // Display palette scaled to fit the panel (max ~256px wide)
-        float maxDisplayWidth = 256f;
-        float scale = MathF.Max(1f, maxDisplayWidth / palette.PaletteWidth);
+        // Base scale fits texture to BaseDisplayWidth, then zoom multiplies
+        float baseScale = BaseDisplayWidth / palette.PaletteWidth;
+        float scale = baseScale * _zoom;
         var imageSize = new Vector2(palette.PaletteWidth * scale, palette.PaletteHeight * scale);
+
+        // Scrollable child region for pan/zoom
+        var availableSize = ImGui.GetContentRegionAvail();
+        float childHeight = MathF.Max(availableSize.Y - 120f, 100f);
+        ImGui.BeginChild("##paletteScroll", new Vector2(availableSize.X, childHeight), true,
+            ImGuiWindowFlags.HorizontalScrollbar);
+
+        // Handle scroll-wheel zoom centered on mouse cursor
+        if (ImGui.IsWindowHovered())
+        {
+            var io = ImGui.GetIO();
+            if (io.MouseWheel != 0)
+            {
+                var mousePos = ImGui.GetMousePos();
+                var windowPos = ImGui.GetCursorScreenPos();
+                var scroll = new Vector2(ImGui.GetScrollX(), ImGui.GetScrollY());
+
+                // Mouse position relative to content (accounting for current scroll)
+                float contentMouseX = mousePos.X - windowPos.X + scroll.X;
+                float contentMouseY = mousePos.Y - windowPos.Y + scroll.Y;
+
+                // Position in normalized texture space before zoom
+                float texU = contentMouseX / imageSize.X;
+                float texV = contentMouseY / imageSize.Y;
+
+                float oldZoom = _zoom;
+                _zoom = MathF.Round(Math.Clamp(_zoom + io.MouseWheel * 0.2f * _zoom, MinZoom, MaxZoom) * 100f) / 100f;
+
+                // Recompute image size after zoom
+                scale = baseScale * _zoom;
+                var newImageSize = new Vector2(palette.PaletteWidth * scale, palette.PaletteHeight * scale);
+
+                // Adjust scroll so the texel under the mouse stays in place
+                float newContentMouseX = texU * newImageSize.X;
+                float newContentMouseY = texV * newImageSize.Y;
+                ImGui.SetScrollX(scroll.X + (newContentMouseX - contentMouseX));
+                ImGui.SetScrollY(scroll.Y + (newContentMouseY - contentMouseY));
+
+                imageSize = newImageSize;
+            }
+        }
 
         var cursorPos = ImGui.GetCursorScreenPos();
         ImGui.Image(_paletteTextureId, imageSize);
@@ -72,6 +119,11 @@ public class PalettePanel
             SelectedPaletteUV = palette.GetUV(cellX, cellY);
             HasSelection = true;
         }
+
+        ImGui.EndChild();
+
+        // Zoom indicator
+        ImGui.Text($"Zoom: {_zoom:F1}x  (scroll to zoom)");
 
         // Show selected color preview
         ImGui.Separator();
