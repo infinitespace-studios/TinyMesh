@@ -417,7 +417,7 @@ public class EditorState : IDisposable
                 _objectAxisConstraint = shift ? new Vector3(1, 1, 0) : Vector3.UnitZ;
         }
 
-        // Start transforms (G/R/S)
+        // Start transforms (G/R/S) or delete (X)
         if (keyboardFree && !transforming && active != null)
         {
             if (InputManager.IsKeyPressed(Keys.G))
@@ -431,6 +431,10 @@ public class EditorState : IDisposable
             else if (InputManager.IsKeyPressed(Keys.S))
             {
                 StartObjectTransform(active, ObjectTransformMode.Scale);
+            }
+            else if (InputManager.IsKeyPressed(Keys.X) || InputManager.IsKeyPressed(Keys.Delete))
+            {
+                Scene.RemoveObject(active);
             }
         }
 

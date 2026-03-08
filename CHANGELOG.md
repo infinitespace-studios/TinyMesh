@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
 - InsetCommand for full undo/redo support
 - Inset added to Mesh menu and right-click context menu
+- Object mode: X or Delete key deletes the active scene object
 - 7 unit tests for inset operations
 
 ### Fixed
