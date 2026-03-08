@@ -7,11 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Changed
-- FlatShading.fx and EdgeOutline.fx now use separate shader techniques for clip/no-clip instead of per-pixel `if (ClipEnabled)` branching — eliminates warp divergence on mobile GPUs and restores early-Z when clipping is off
-- MeshRenderer selects `FlatShadedNoClip`/`EdgeOutlineDrawingNoClip` techniques when mirror clipping is inactive, `FlatShaded`/`EdgeOutlineDrawing` when active
-- Removed `ClipEnabled` shader parameter (technique selection replaces runtime branching)
-
 ### Added
 - Inset Face tool (I key in Face edit mode) — creates smaller inner faces connected by side quads
 - Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
@@ -24,15 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 7 unit tests for inset operations
 
 ### Changed
-- GridRenderer: moved per-frame DepthStencilState allocation to a private field initialized once in the constructor and disposed in Dispose()
-- GizmoRenderer: replaced per-call VertexPosition[2] allocation in DrawAxisLine with a pre-allocated reusable field
-- SelectionRenderer: pre-allocate reusable vertex/index arrays for box select and circle select overlays, eliminating per-frame array allocations and reducing GC pressure
-- MeshRenderer.DrawScene: per-frame shader uniforms (View, Projection, LightDirection, AmbientIntensity, PaletteTexture) set once before the object loop instead of per-object; pre-compute viewProjection matrix and cache clip plane per object to eliminate redundant switch evaluations
-- MeshRenderer.DrawScene now batches all solid draws first, then all wireframe draws, reducing RasterizerState switches from 2×N objects to ~2-4 total
 - Bevel tool hotkey moved from B to Ctrl+B (B now used for Box Select)
 - Box Select now exits mode immediately after completing a selection
 - Circle Select scroll wheel no longer simultaneously zooms the camera
 - Palette now supports any texture size (was hardcoded to 16×16, cutting off larger palette images)
+- Palette display auto-scales to fit panel width with scroll-wheel zoom (0.5x–10x)
+
+### Performance
+- Shaders: split FlatShading.fx and EdgeOutline.fx into clip/no-clip techniques — eliminates per-pixel branching, warp divergence, and restores early-Z when mirror is off
+- Shaders: moved normalize() from pixel shader to vertex shader; LightDirection pre-normalized on CPU
+- MeshRenderer: per-frame uniforms (View, Projection, LightDirection, PaletteTexture) set once before object loop instead of per-object
+- MeshRenderer: pre-compute ViewProjection matrix; cache clip plane per object
+- MeshRenderer: batch all solid draws then all wireframe draws — reduces RasterizerState switches from 2×N to ~4 total
+- GridRenderer: cache DepthStencilState as field (was allocating new one every frame)
+- GizmoRenderer: pre-allocate reusable vertex array (was allocating per draw call)
+- SelectionRenderer: pre-allocate reusable vertex/index arrays for box/circle select overlays
+- EditorState: skip BoneRenderer in Object/Edit modes (only draw in Armature/Pose/WeightPaint/Animate)
 - Palette display auto-scales to fit panel width
 
 ### Fixed
