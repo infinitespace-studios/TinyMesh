@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Bevel tool hotkey moved from B to Ctrl+B (B now used for Box Select)
 - Box Select now exits mode immediately after completing a selection
 - Circle Select scroll wheel no longer simultaneously zooms the camera
+- Palette now supports any texture size (was hardcoded to 16×16, cutting off larger palette images)
+- Palette display auto-scales to fit panel width
 
 ### Fixed
 - Mirror now properly cuts faces at the mirror plane instead of distorting them by clipping vertices — faces spanning the plane get split with new intersection vertices, producing clean geometry

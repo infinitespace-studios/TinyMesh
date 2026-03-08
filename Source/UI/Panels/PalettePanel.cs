@@ -48,9 +48,10 @@ public class PalettePanel
             _textureBound = true;
         }
 
-        // Display palette as a scaled image
-        float scale = 16f;
-        var imageSize = new Vector2(PaletteManager.PaletteWidth * scale, PaletteManager.PaletteHeight * scale);
+        // Display palette scaled to fit the panel (max ~256px wide)
+        float maxDisplayWidth = 256f;
+        float scale = MathF.Max(1f, maxDisplayWidth / palette.PaletteWidth);
+        var imageSize = new Vector2(palette.PaletteWidth * scale, palette.PaletteHeight * scale);
 
         var cursorPos = ImGui.GetCursorScreenPos();
         ImGui.Image(_paletteTextureId, imageSize);
@@ -62,8 +63,8 @@ public class PalettePanel
             float relX = mousePos.X - cursorPos.X;
             float relY = mousePos.Y - cursorPos.Y;
 
-            int cellX = Math.Clamp((int)(relX / scale), 0, PaletteManager.PaletteWidth - 1);
-            int cellY = Math.Clamp((int)(relY / scale), 0, PaletteManager.PaletteHeight - 1);
+            int cellX = Math.Clamp((int)(relX / scale), 0, palette.PaletteWidth - 1);
+            int cellY = Math.Clamp((int)(relY / scale), 0, palette.PaletteHeight - 1);
 
             _selectedX = cellX;
             _selectedY = cellY;

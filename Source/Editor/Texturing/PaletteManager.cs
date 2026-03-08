@@ -6,20 +6,24 @@ using Microsoft.Xna.Framework.Graphics;
 namespace TinyMesh.Editor.Texturing;
 
 /// <summary>
-/// Manages a 16×16 (256 color) palette texture for face coloring.
-/// Generates a default palette at runtime or loads a custom PNG.
+/// Manages a palette texture for face coloring.
+/// Default is 16×16 (256 colors), but supports any size when loading custom palettes.
 /// </summary>
 public class PaletteManager : IDisposable
 {
-    public const int PaletteWidth = 16;
-    public const int PaletteHeight = 16;
+    private const int DefaultWidth = 16;
+    private const int DefaultHeight = 16;
+
+    /// <summary>Current palette dimensions (changes when loading custom palettes).</summary>
+    public int PaletteWidth { get; private set; } = DefaultWidth;
+    public int PaletteHeight { get; private set; } = DefaultHeight;
 
     /// <summary>Default UV pointing to medium gray cell (7,0) for unpainted faces.</summary>
-    public static readonly Vector2 DefaultPaletteUV = new((7 + 0.5f) / PaletteWidth, (0 + 0.5f) / PaletteHeight);
+    public static readonly Vector2 DefaultPaletteUV = new((7 + 0.5f) / DefaultWidth, (0 + 0.5f) / DefaultHeight);
 
     public Texture2D PaletteTexture { get; private set; }
 
-    private readonly Color[] _colors = new Color[PaletteWidth * PaletteHeight];
+    private Color[] _colors = new Color[DefaultWidth * DefaultHeight];
 
     public PaletteManager(GraphicsDevice graphicsDevice)
     {
@@ -43,26 +47,16 @@ public class PaletteManager : IDisposable
         return new Vector2(u, v);
     }
 
-    /// <summary>Load a custom palette PNG, replacing the default.</summary>
+    /// <summary>Load a custom palette PNG, replacing the default. Uses the image's native dimensions.</summary>
     public void LoadCustomPalette(string path, GraphicsDevice graphicsDevice)
     {
         using var stream = File.OpenRead(path);
         var tex = Texture2D.FromStream(graphicsDevice, stream);
 
-        // Read colors from the loaded texture
-        var pixelData = new Color[tex.Width * tex.Height];
-        tex.GetData(pixelData);
-
-        // Copy into our 16x16 grid (clamped)
-        for (int y = 0; y < PaletteHeight; y++)
-        {
-            for (int x = 0; x < PaletteWidth; x++)
-            {
-                int srcX = Math.Min(x, tex.Width - 1);
-                int srcY = Math.Min(y, tex.Height - 1);
-                _colors[y * PaletteWidth + x] = pixelData[srcY * tex.Width + srcX];
-            }
-        }
+        PaletteWidth = tex.Width;
+        PaletteHeight = tex.Height;
+        _colors = new Color[PaletteWidth * PaletteHeight];
+        tex.GetData(_colors);
 
         tex.Dispose();
         BuildTexture(graphicsDevice);
