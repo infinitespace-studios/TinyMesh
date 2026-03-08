@@ -43,7 +43,7 @@ VertexShaderOutput MainVS(VertexShaderInput input)
 	float4 worldPosition = mul(input.Position, World);
 	float4 viewPosition = mul(worldPosition, View);
 	output.Position = mul(viewPosition, Projection);
-	output.WorldNormal = mul(input.Normal, (float3x3)World);
+	output.WorldNormal = normalize(mul(input.Normal, (float3x3)World));
 	output.TexCoord = input.TexCoord;
 	output.WorldPosition = worldPosition;
 	return output;
@@ -54,7 +54,7 @@ float4 MainPS(VertexShaderOutput input) : COLOR
 	clip(dot(input.WorldPosition, ClipPlane));
 
 	float4 texColor = tex2D(PaletteTextureSampler, input.TexCoord);
-	float NdotL = max(0, dot(normalize(input.WorldNormal), normalize(-LightDirection)));
+	float NdotL = max(0, dot(input.WorldNormal, -LightDirection));
 	float lightFactor = AmbientIntensity + (1 - AmbientIntensity) * NdotL;
 	return texColor * lightFactor * TintColor;
 }
@@ -62,7 +62,7 @@ float4 MainPS(VertexShaderOutput input) : COLOR
 float4 MainPSNoClip(VertexShaderOutput input) : COLOR
 {
 	float4 texColor = tex2D(PaletteTextureSampler, input.TexCoord);
-	float NdotL = max(0, dot(normalize(input.WorldNormal), normalize(-LightDirection)));
+	float NdotL = max(0, dot(input.WorldNormal, -LightDirection));
 	float lightFactor = AmbientIntensity + (1 - AmbientIntensity) * NdotL;
 	return texColor * lightFactor * TintColor;
 }
