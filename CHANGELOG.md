@@ -13,7 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - InsetCommand for full undo/redo support
 - Inset added to Mesh menu and right-click context menu
 - Object mode: X or Delete key deletes the active scene object
+- Box Select tool (B key in Edit mode) — drag a rectangle to select vertices/edges/faces within; Shift+drag for additive selection
+- Circle Select tool (C key in Edit mode) — paint-style additive selection with adjustable radius (scroll wheel), left-click-drag to paint, Escape/right-click to exit
+- 2D overlay rendering for box selection rectangle and circle selection cursor
 - 7 unit tests for inset operations
+
+### Changed
+- Bevel tool hotkey moved from B to Ctrl+B (B now used for Box Select)
 
 ### Fixed
 - Mirror now properly cuts faces at the mirror plane instead of distorting them by clipping vertices — faces spanning the plane get split with new intersection vertices, producing clean geometry

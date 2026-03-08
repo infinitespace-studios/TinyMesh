@@ -581,4 +581,109 @@ public class SelectionRenderer : IDisposable
     {
         _effect?.Dispose();
     }
+
+    /// <summary>
+    /// Draws a 2D rectangle overlay for box selection.
+    /// </summary>
+    public void DrawBoxSelectRect(GraphicsDevice gd, Vector2 start, Vector2 end)
+    {
+        var vp = gd.Viewport;
+        var ortho = Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1);
+
+        _effect.World = Matrix.Identity;
+        _effect.View = Matrix.Identity;
+        _effect.Projection = ortho;
+
+        var borderColor = new Color(1f, 1f, 1f, 0.9f);
+        var fillColor = new Color(0.3f, 0.5f, 0.8f, 0.15f);
+
+        float x0 = MathF.Min(start.X, end.X);
+        float x1 = MathF.Max(start.X, end.X);
+        float y0 = MathF.Min(start.Y, end.Y);
+        float y1 = MathF.Max(start.Y, end.Y);
+
+        // Fill quad
+        var fillVerts = new VertexPositionColor[]
+        {
+            new(new Vector3(x0, y0, 0), fillColor),
+            new(new Vector3(x1, y0, 0), fillColor),
+            new(new Vector3(x1, y1, 0), fillColor),
+            new(new Vector3(x0, y1, 0), fillColor),
+        };
+        var fillIdx = new short[] { 0, 1, 2, 0, 2, 3 };
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.DepthStencilState = DepthStencilState.None;
+        gd.RasterizerState = RasterizerState.CullNone;
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, fillVerts, 0, 4, fillIdx, 0, 2);
+        }
+
+        // Border lines
+        var lineVerts = new VertexPositionColor[]
+        {
+            new(new Vector3(x0, y0, 0), borderColor),
+            new(new Vector3(x1, y0, 0), borderColor),
+            new(new Vector3(x1, y1, 0), borderColor),
+            new(new Vector3(x0, y1, 0), borderColor),
+        };
+        var lineIdx = new short[] { 0, 1, 1, 2, 2, 3, 3, 0 };
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, lineVerts, 0, 4, lineIdx, 0, 4);
+        }
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.BlendState = BlendState.Opaque;
+    }
+
+    /// <summary>
+    /// Draws a 2D circle overlay for circle selection.
+    /// </summary>
+    public void DrawCircleSelectPreview(GraphicsDevice gd, Vector2 center, float radius)
+    {
+        var vp = gd.Viewport;
+        var ortho = Matrix.CreateOrthographicOffCenter(0, vp.Width, vp.Height, 0, 0, 1);
+
+        _effect.World = Matrix.Identity;
+        _effect.View = Matrix.Identity;
+        _effect.Projection = ortho;
+
+        const int segments = 48;
+        var borderColor = new Color(1f, 1f, 1f, 0.85f);
+        var lineVerts = new VertexPositionColor[segments];
+
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = MathHelper.TwoPi * i / segments;
+            float x = center.X + MathF.Cos(angle) * radius;
+            float y = center.Y + MathF.Sin(angle) * radius;
+            lineVerts[i] = new VertexPositionColor(new Vector3(x, y, 0), borderColor);
+        }
+
+        var lineIdx = new short[segments * 2];
+        for (int i = 0; i < segments; i++)
+        {
+            lineIdx[i * 2] = (short)i;
+            lineIdx[i * 2 + 1] = (short)((i + 1) % segments);
+        }
+
+        gd.BlendState = BlendState.AlphaBlend;
+        gd.DepthStencilState = DepthStencilState.None;
+        gd.RasterizerState = RasterizerState.CullNone;
+
+        foreach (var pass in _effect.CurrentTechnique.Passes)
+        {
+            pass.Apply();
+            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, lineVerts, 0, segments, lineIdx, 0, segments);
+        }
+
+        gd.DepthStencilState = DepthStencilState.Default;
+        gd.BlendState = BlendState.Opaque;
+    }
 }

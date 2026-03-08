@@ -102,6 +102,8 @@ public class EditorState : IDisposable
     private SlideTool _slideTool;
     private BevelTool _bevelTool;
     private InsetTool _insetTool;
+    private BoxSelectTool _boxSelectTool;
+    private CircleSelectTool _circleSelectTool;
     private WeightBrushTool _weightBrushTool;
 
     public WeightBrushTool WeightBrushTool => _weightBrushTool;
@@ -188,6 +190,8 @@ public class EditorState : IDisposable
         _slideTool = new SlideTool();
         _bevelTool = new BevelTool(CommandStack);
         _insetTool = new InsetTool(CommandStack);
+        _boxSelectTool = new BoxSelectTool();
+        _circleSelectTool = new CircleSelectTool();
         _boneSelectTool = new BoneSelectTool();
         _boneEditTool = new BoneEditTool();
         _weightBrushTool = new WeightBrushTool();
@@ -209,7 +213,7 @@ public class EditorState : IDisposable
         _boneSelectTool.OnPoseModified = markDirty;
         _boneEditTool.OnArmatureModified = markDirty;
 
-        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool, _bevelTool, _insetTool });
+        Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool, _bevelTool, _insetTool, _boxSelectTool, _circleSelectTool });
         ActivateTool(_selectTool);
 
         Scene.AddObject("Cube", PrimitiveFactory.CreateCube());
@@ -653,6 +657,8 @@ public class EditorState : IDisposable
                 bool ctrl = InputManager.IsKeyDown(Keys.LeftControl) || InputManager.IsKeyDown(Keys.RightControl);
                 if (ctrl && InputManager.IsKeyPressed(Keys.R))
                     ActivateTool(_loopCutTool);
+                else if (ctrl && InputManager.IsKeyPressed(Keys.B))
+                    ActivateTool(_bevelTool);
                 else if (InputManager.IsKeyDoubleTapped(Keys.G))
                     ActivateTool(_slideTool);
                 else if (InputManager.IsKeyPressed(Keys.G))
@@ -664,7 +670,9 @@ public class EditorState : IDisposable
                 else if (InputManager.IsKeyPressed(Keys.E))
                     ActivateTool(_extrudeTool);
                 else if (InputManager.IsKeyPressed(Keys.B))
-                    ActivateTool(_bevelTool);
+                    ActivateTool(_boxSelectTool);
+                else if (InputManager.IsKeyPressed(Keys.C))
+                    ActivateTool(_circleSelectTool);
                 else if (InputManager.IsKeyPressed(Keys.I))
                     ActivateTool(_insetTool);
                 else if (InputManager.IsKeyPressed(Keys.X) && activeMesh != null)
@@ -709,12 +717,23 @@ public class EditorState : IDisposable
         }
         if (_loopCutTool != null)
             _loopCutTool.SetViewport(vp);
+        if (_boxSelectTool != null)
+        {
+            _boxSelectTool.SetViewport(vp);
+            _boxSelectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+        }
+        if (_circleSelectTool != null)
+        {
+            _circleSelectTool.SetViewport(vp);
+            _circleSelectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+        }
 
         // Always run select tool for click-picking when no transform is active
         bool anyTransform = _moveTool.IsTransforming || _rotateTool.IsTransforming
             || _scaleTool.IsTransforming || _extrudeTool.IsTransforming || _slideTool.IsTransforming
             || _bevelTool.IsTransforming || _insetTool.IsTransforming;
-        if (!anyTransform && mouseFree && ActiveTool != _loopCutTool)
+        if (!anyTransform && mouseFree && ActiveTool != _loopCutTool
+            && ActiveTool != _boxSelectTool && ActiveTool != _circleSelectTool)
             _selectTool.Update(InputManager, Camera, SelectionManager, activeMesh, gameTime);
 
         // Update active tool (tools check mouse internally)
@@ -723,6 +742,12 @@ public class EditorState : IDisposable
 
         // Auto-return to select tool when loop cut finishes (confirm or cancel)
         if (ActiveTool == _loopCutTool && !_loopCutTool.IsPreview)
+            ActivateTool(_selectTool);
+        // Auto-return when box select finishes dragging (but not while idle awaiting a drag)
+        if (ActiveTool == _boxSelectTool && !_boxSelectTool.IsActive)
+            ActivateTool(_selectTool);
+        // Auto-return when circle select is dismissed
+        if (ActiveTool == _circleSelectTool && !_circleSelectTool.IsActive)
             ActivateTool(_selectTool);
     }
 
@@ -807,6 +832,16 @@ public class EditorState : IDisposable
                     GizmoRenderer.Draw(Camera, boneWorldPos, boneAxis);
                 }
             }
+        }
+
+        // Draw box select / circle select overlays
+        if (ActiveTool == _boxSelectTool && _boxSelectTool.IsDragging)
+        {
+            SelectionRenderer.DrawBoxSelectRect(gd, _boxSelectTool.BoxStart, _boxSelectTool.BoxEnd);
+        }
+        if (ActiveTool == _circleSelectTool && _circleSelectTool.IsActive)
+        {
+            SelectionRenderer.DrawCircleSelectPreview(gd, _circleSelectTool.CircleCenter, _circleSelectTool.CircleRadius);
         }
 
         ViewportPanel.End(gd);
