@@ -1181,5 +1181,7 @@ public static class MeshOperations
 
         // Step 6: Weld seam vertices.
         MergeByDistance(mesh, weldThreshold);
+
+        mesh.RecalculateNormals();
     }
 }

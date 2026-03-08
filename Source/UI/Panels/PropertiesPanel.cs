@@ -97,6 +97,8 @@ public static class PropertiesPanel
                 if (ImGui.Button("Apply Mirror"))
                 {
                     editorState.CommandStack.Execute(new ApplyMirrorCommand(obj.Mesh, axisInt, obj.Transform));
+                    obj.Mesh.RecalculateNormals();
+                    editorState.MeshRenderer.MarkDirty(obj);
                     obj.MirrorEnabled = false;
                 }
             }
