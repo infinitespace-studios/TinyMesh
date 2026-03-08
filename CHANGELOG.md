@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - 7 unit tests for inset operations
 
 ### Changed
+- SelectionRenderer: pre-allocate reusable vertex/index arrays for box select and circle select overlays, eliminating per-frame array allocations and reducing GC pressure
 - MeshRenderer.DrawScene: per-frame shader uniforms (View, Projection, LightDirection, AmbientIntensity, PaletteTexture) set once before the object loop instead of per-object; pre-compute viewProjection matrix and cache clip plane per object to eliminate redundant switch evaluations
 - MeshRenderer.DrawScene now batches all solid draws first, then all wireframe draws, reducing RasterizerState switches from 2×N objects to ~2-4 total
 - Bevel tool hotkey moved from B to Ctrl+B (B now used for Box Select)

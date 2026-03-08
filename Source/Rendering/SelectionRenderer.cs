@@ -20,6 +20,28 @@ public class SelectionRenderer : IDisposable
     private VertexPositionColor[] _vertexArray = Array.Empty<VertexPositionColor>();
     private short[] _indexArray = Array.Empty<short>();
 
+    // Pre-allocated arrays for box select overlay (avoids per-frame GC pressure)
+    private readonly VertexPositionColor[] _boxFillVerts = new VertexPositionColor[4];
+    private readonly short[] _boxFillIdx = { 0, 1, 2, 0, 2, 3 };
+    private readonly VertexPositionColor[] _boxLineVerts = new VertexPositionColor[4];
+    private readonly short[] _boxLineIdx = { 0, 1, 1, 2, 2, 3, 3, 0 };
+
+    // Pre-allocated arrays for circle select overlay
+    private const int CircleSegments = 48;
+    private readonly VertexPositionColor[] _circleLineVerts = new VertexPositionColor[CircleSegments];
+    private readonly short[] _circleLineIdx = InitCircleIndices(CircleSegments);
+
+    private static short[] InitCircleIndices(int segments)
+    {
+        var idx = new short[segments * 2];
+        for (int i = 0; i < segments; i++)
+        {
+            idx[i * 2] = (short)i;
+            idx[i * 2 + 1] = (short)((i + 1) % segments);
+        }
+        return idx;
+    }
+
     private static readonly RasterizerState NoCullRasterizer = new()
     {
         CullMode = CullMode.None,
@@ -602,15 +624,11 @@ public class SelectionRenderer : IDisposable
         float y0 = MathF.Min(start.Y, end.Y);
         float y1 = MathF.Max(start.Y, end.Y);
 
-        // Fill quad
-        var fillVerts = new VertexPositionColor[]
-        {
-            new(new Vector3(x0, y0, 0), fillColor),
-            new(new Vector3(x1, y0, 0), fillColor),
-            new(new Vector3(x1, y1, 0), fillColor),
-            new(new Vector3(x0, y1, 0), fillColor),
-        };
-        var fillIdx = new short[] { 0, 1, 2, 0, 2, 3 };
+        // Fill quad (reuse pre-allocated arrays)
+        _boxFillVerts[0] = new VertexPositionColor(new Vector3(x0, y0, 0), fillColor);
+        _boxFillVerts[1] = new VertexPositionColor(new Vector3(x1, y0, 0), fillColor);
+        _boxFillVerts[2] = new VertexPositionColor(new Vector3(x1, y1, 0), fillColor);
+        _boxFillVerts[3] = new VertexPositionColor(new Vector3(x0, y1, 0), fillColor);
 
         gd.BlendState = BlendState.AlphaBlend;
         gd.DepthStencilState = DepthStencilState.None;
@@ -619,23 +637,19 @@ public class SelectionRenderer : IDisposable
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, fillVerts, 0, 4, fillIdx, 0, 2);
+            gd.DrawUserIndexedPrimitives(PrimitiveType.TriangleList, _boxFillVerts, 0, 4, _boxFillIdx, 0, 2);
         }
 
-        // Border lines
-        var lineVerts = new VertexPositionColor[]
-        {
-            new(new Vector3(x0, y0, 0), borderColor),
-            new(new Vector3(x1, y0, 0), borderColor),
-            new(new Vector3(x1, y1, 0), borderColor),
-            new(new Vector3(x0, y1, 0), borderColor),
-        };
-        var lineIdx = new short[] { 0, 1, 1, 2, 2, 3, 3, 0 };
+        // Border lines (reuse pre-allocated arrays)
+        _boxLineVerts[0] = new VertexPositionColor(new Vector3(x0, y0, 0), borderColor);
+        _boxLineVerts[1] = new VertexPositionColor(new Vector3(x1, y0, 0), borderColor);
+        _boxLineVerts[2] = new VertexPositionColor(new Vector3(x1, y1, 0), borderColor);
+        _boxLineVerts[3] = new VertexPositionColor(new Vector3(x0, y1, 0), borderColor);
 
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, lineVerts, 0, 4, lineIdx, 0, 4);
+            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, _boxLineVerts, 0, 4, _boxLineIdx, 0, 4);
         }
 
         gd.DepthStencilState = DepthStencilState.Default;
@@ -654,23 +668,15 @@ public class SelectionRenderer : IDisposable
         _effect.View = Matrix.Identity;
         _effect.Projection = ortho;
 
-        const int segments = 48;
+        const int segments = CircleSegments;
         var borderColor = new Color(1f, 1f, 1f, 0.85f);
-        var lineVerts = new VertexPositionColor[segments];
 
         for (int i = 0; i < segments; i++)
         {
             float angle = MathHelper.TwoPi * i / segments;
             float x = center.X + MathF.Cos(angle) * radius;
             float y = center.Y + MathF.Sin(angle) * radius;
-            lineVerts[i] = new VertexPositionColor(new Vector3(x, y, 0), borderColor);
-        }
-
-        var lineIdx = new short[segments * 2];
-        for (int i = 0; i < segments; i++)
-        {
-            lineIdx[i * 2] = (short)i;
-            lineIdx[i * 2 + 1] = (short)((i + 1) % segments);
+            _circleLineVerts[i] = new VertexPositionColor(new Vector3(x, y, 0), borderColor);
         }
 
         gd.BlendState = BlendState.AlphaBlend;
@@ -680,7 +686,7 @@ public class SelectionRenderer : IDisposable
         foreach (var pass in _effect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, lineVerts, 0, segments, lineIdx, 0, segments);
+            gd.DrawUserIndexedPrimitives(PrimitiveType.LineList, _circleLineVerts, 0, segments, _circleLineIdx, 0, segments);
         }
 
         gd.DepthStencilState = DepthStencilState.Default;
