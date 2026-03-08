@@ -183,7 +183,11 @@ namespace TinyMesh.Rendering
             var defaultTint = isXRay ? new Vector4(1, 1, 1, 0.4f) : new Vector4(1, 1, 1, 1);
             _flatShadingEffect.Parameters["TintColor"]?.SetValue(defaultTint);
 
-            foreach (var obj in scene.GetVisibleObjects())
+            // Materialize visible objects once — GetVisibleObjects() is a lazy LINQ query
+            var visibleObjects = scene.GetVisibleObjects().ToList();
+
+            // Ensure all buffers are up-to-date before drawing
+            foreach (var obj in visibleObjects)
             {
                 if (obj.Mesh == null) continue;
 
@@ -195,45 +199,38 @@ namespace TinyMesh.Rendering
 
                 if (buffers.IsDirty)
                     BuildBuffers(obj, buffers);
+            }
 
-                // Cache clip plane once per object for mirror clipping
-                Vector4 clipPlane = Vector4.Zero;
-                if (obj.MirrorEnabled)
+            // --- Batched rendering: group by GPU state to minimize rasterizer switches ---
+            // Pass 1: All solid meshes — RasterizerState set once
+            if (drawSolid)
+            {
+                _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
+
+                if (isXRay)
                 {
-                    clipPlane = obj.MirrorAxis switch
-                    {
-                        MirrorAxis.X => new Vector4(1, 0, 0, 0),
-                        MirrorAxis.Y => new Vector4(0, 1, 0, 0),
-                        MirrorAxis.Z => new Vector4(0, 0, 1, 0),
-                        _ => Vector4.Zero
-                    };
+                    _graphicsDevice.BlendState = BlendState.AlphaBlend;
+                    _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+                }
+                else
+                {
+                    _graphicsDevice.BlendState = BlendState.Opaque;
+                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                 }
 
-                // Draw solid mesh (skipped in Wireframe mode)
-                if (drawSolid && buffers.SolidTriangleCount > 0)
+                foreach (var obj in visibleObjects)
                 {
+                    if (obj.Mesh == null) continue;
+                    if (!_bufferCache.TryGetValue(obj, out var buffers) || buffers.SolidTriangleCount == 0) continue;
+
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
                     _graphicsDevice.Indices = buffers.SolidIB;
-
                     _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
 
                     if (obj.MirrorEnabled)
                     {
-                        _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(clipPlane);
+                        _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(GetMirrorClipPlane(obj.MirrorAxis));
                         _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
-                    }
-
-                    _graphicsDevice.RasterizerState = RasterizerState.CullCounterClockwise;
-
-                    if (isXRay)
-                    {
-                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
-                        _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
-                    }
-                    else
-                    {
-                        _graphicsDevice.BlendState = BlendState.Opaque;
-                        _graphicsDevice.DepthStencilState = DepthStencilState.Default;
                     }
 
                     foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
@@ -245,10 +242,20 @@ namespace TinyMesh.Rendering
                     if (obj.MirrorEnabled)
                         _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
+            }
 
-                // Draw wireframe edges — always drawn in Wireframe mode, otherwise respects EnableWireframe
-                if (drawWire && buffers.WireLineCount > 0)
+            // Pass 2: All wireframe edges — RasterizerState set once
+            if (drawWire)
+            {
+                _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                _graphicsDevice.RasterizerState = WireRasterizerState;
+                _graphicsDevice.BlendState = BlendState.Opaque;
+
+                foreach (var obj in visibleObjects)
                 {
+                    if (obj.Mesh == null) continue;
+                    if (!_bufferCache.TryGetValue(obj, out var buffers) || buffers.WireLineCount == 0) continue;
+
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);
 
                     var wvp = obj.Transform * viewProjection;
@@ -261,13 +268,9 @@ namespace TinyMesh.Rendering
 
                     if (obj.MirrorEnabled)
                     {
-                        _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(clipPlane);
+                        _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(GetMirrorClipPlane(obj.MirrorAxis));
                         _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
                     }
-
-                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
-                    _graphicsDevice.RasterizerState = WireRasterizerState;
-                    _graphicsDevice.BlendState = BlendState.Opaque;
 
                     foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
                     {
@@ -278,71 +281,96 @@ namespace TinyMesh.Rendering
                     if (obj.MirrorEnabled)
                         _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
+            }
 
-                // Mirror preview: draw the mesh a second time, mirrored on the GLOBAL axis
-                if (obj.MirrorEnabled && buffers.SolidTriangleCount > 0)
+            // Pass 3: All mirror solid previews — RasterizerState set once
+            if (drawSolid)
+            {
+                _graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
+                _graphicsDevice.BlendState = BlendState.AlphaBlend;
+                _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
+
+                foreach (var obj in visibleObjects)
                 {
-                    var mirrorScale = obj.MirrorAxis switch
+                    if (obj.Mesh == null || !obj.MirrorEnabled) continue;
+                    if (!_bufferCache.TryGetValue(obj, out var buffers) || buffers.SolidTriangleCount == 0) continue;
+
+                    var mirrorTransform = obj.Transform * GetMirrorScale(obj.MirrorAxis);
+                    var mirrorClipPlane = -GetMirrorClipPlane(obj.MirrorAxis);
+
+                    _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
+                    _graphicsDevice.Indices = buffers.SolidIB;
+                    _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
+                    _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
+                    _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
+                    _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+
+                    foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
                     {
-                        MirrorAxis.X => Matrix.CreateScale(-1, 1, 1),
-                        MirrorAxis.Y => Matrix.CreateScale(1, -1, 1),
-                        MirrorAxis.Z => Matrix.CreateScale(1, 1, -1),
-                        _ => Matrix.Identity
-                    };
-                    // Global axis mirror: transform to world first, then flip
-                    var mirrorTransform = obj.Transform * mirrorScale;
-                    var mirrorClipPlane = -clipPlane;
-
-                    if (drawSolid)
-                    {
-                        _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
-                        _graphicsDevice.Indices = buffers.SolidIB;
-                        _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
-                        _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
-                        _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
-                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(1f);
-                        _graphicsDevice.RasterizerState = RasterizerState.CullClockwise;
-                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
-                        _graphicsDevice.DepthStencilState = DepthStencilState.DepthRead;
-
-                        foreach (var pass in _flatShadingEffect.CurrentTechnique.Passes)
-                        {
-                            pass.Apply();
-                            _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
-                        }
-
-                        _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
+                        pass.Apply();
+                        _graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, buffers.SolidTriangleCount);
                     }
 
-                    if (drawWire && buffers.WireLineCount > 0)
+                    _flatShadingEffect.Parameters["ClipEnabled"]?.SetValue(0f);
+                }
+
+                _flatShadingEffect.Parameters["TintColor"]?.SetValue(defaultTint);
+            }
+
+            // Pass 4: All mirror wireframe previews — RasterizerState set once
+            if (drawWire)
+            {
+                _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                _graphicsDevice.RasterizerState = WireRasterizerState;
+                _graphicsDevice.BlendState = BlendState.AlphaBlend;
+
+                foreach (var obj in visibleObjects)
+                {
+                    if (obj.Mesh == null || !obj.MirrorEnabled) continue;
+                    if (!_bufferCache.TryGetValue(obj, out var buffers)) continue;
+                    if (buffers.SolidTriangleCount == 0 || buffers.WireLineCount == 0) continue;
+
+                    var mirrorTransform = obj.Transform * GetMirrorScale(obj.MirrorAxis);
+                    var mirrorClipPlane = -GetMirrorClipPlane(obj.MirrorAxis);
+
+                    _graphicsDevice.SetVertexBuffer(buffers.WireVB);
+                    var mirrorWvp = mirrorTransform * viewProjection;
+                    _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(mirrorWvp);
+                    _edgeOutlineEffect.Parameters["World"]?.SetValue(mirrorTransform);
+                    _edgeOutlineEffect.Parameters["LineColor"].SetValue(new Vector4(0.5f, 0.7f, 1.0f, 0.5f));
+                    _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
+                    _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
+
+                    foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
                     {
-                        _graphicsDevice.SetVertexBuffer(buffers.WireVB);
-                        var mirrorWvp = mirrorTransform * viewProjection;
-                        _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(mirrorWvp);
-                        _edgeOutlineEffect.Parameters["World"]?.SetValue(mirrorTransform);
-                        _edgeOutlineEffect.Parameters["LineColor"].SetValue(new Vector4(0.5f, 0.7f, 1.0f, 0.5f));
-                        _edgeOutlineEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
-                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(1f);
-                        _graphicsDevice.DepthStencilState = DepthStencilState.Default;
-                        _graphicsDevice.RasterizerState = WireRasterizerState;
-                        _graphicsDevice.BlendState = BlendState.AlphaBlend;
-
-                        foreach (var pass in _edgeOutlineEffect.CurrentTechnique.Passes)
-                        {
-                            pass.Apply();
-                            _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
-                        }
-
-                        _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
+                        pass.Apply();
+                        _graphicsDevice.DrawPrimitives(PrimitiveType.LineList, 0, buffers.WireLineCount);
                     }
 
-                    // Restore tint color for next object
-                    _flatShadingEffect.Parameters["TintColor"]?.SetValue(defaultTint);
-                    _graphicsDevice.BlendState = BlendState.Opaque;
-                    _graphicsDevice.DepthStencilState = DepthStencilState.Default;
+                    _edgeOutlineEffect.Parameters["ClipEnabled"]?.SetValue(0f);
                 }
             }
+
+            // Restore default state
+            _graphicsDevice.BlendState = BlendState.Opaque;
+            _graphicsDevice.DepthStencilState = DepthStencilState.Default;
         }
+
+        private static Vector4 GetMirrorClipPlane(MirrorAxis axis) => axis switch
+        {
+            MirrorAxis.X => new Vector4(1, 0, 0, 0),
+            MirrorAxis.Y => new Vector4(0, 1, 0, 0),
+            MirrorAxis.Z => new Vector4(0, 0, 1, 0),
+            _ => Vector4.Zero
+        };
+
+        private static Matrix GetMirrorScale(MirrorAxis axis) => axis switch
+        {
+            MirrorAxis.X => Matrix.CreateScale(-1, 1, 1),
+            MirrorAxis.Y => Matrix.CreateScale(1, -1, 1),
+            MirrorAxis.Z => Matrix.CreateScale(1, 1, -1),
+            _ => Matrix.Identity
+        };
 
         public void RebuildBuffers(SceneObject obj)
         {

@@ -14,7 +14,6 @@ float3 LightDirection = float3(0.4, 0.7, 0.5);
 float AmbientIntensity = 0.25;
 float4 TintColor = float4(1, 1, 1, 1);
 float4 ClipPlane = float4(0, 0, 0, 0);
-float ClipEnabled = 0;
 
 Texture2D PaletteTexture;;
 
@@ -52,9 +51,16 @@ VertexShaderOutput MainVS(VertexShaderInput input)
 
 float4 MainPS(VertexShaderOutput input) : COLOR
 {
-	if (ClipEnabled > 0.5)
-		clip(dot(input.WorldPosition, ClipPlane));
+	clip(dot(input.WorldPosition, ClipPlane));
 
+	float4 texColor = tex2D(PaletteTextureSampler, input.TexCoord);
+	float NdotL = max(0, dot(normalize(input.WorldNormal), normalize(-LightDirection)));
+	float lightFactor = AmbientIntensity + (1 - AmbientIntensity) * NdotL;
+	return texColor * lightFactor * TintColor;
+}
+
+float4 MainPSNoClip(VertexShaderOutput input) : COLOR
+{
 	float4 texColor = tex2D(PaletteTextureSampler, input.TexCoord);
 	float NdotL = max(0, dot(normalize(input.WorldNormal), normalize(-LightDirection)));
 	float lightFactor = AmbientIntensity + (1 - AmbientIntensity) * NdotL;
@@ -67,5 +73,14 @@ technique FlatShaded
 	{
 		VertexShader = compile VS_SHADERMODEL MainVS();
 		PixelShader = compile PS_SHADERMODEL MainPS();
+	}
+};
+
+technique FlatShadedNoClip
+{
+	pass P0
+	{
+		VertexShader = compile VS_SHADERMODEL MainVS();
+		PixelShader = compile PS_SHADERMODEL MainPSNoClip();
 	}
 };

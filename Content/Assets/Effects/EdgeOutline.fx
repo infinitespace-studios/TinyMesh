@@ -11,7 +11,6 @@ float4x4 WorldViewProjection;
 float4x4 World;
 float4 LineColor = float4(0.102, 0.102, 0.157, 1.0);
 float4 ClipPlane = float4(0, 0, 0, 0);
-float ClipEnabled = 0;
 
 struct VertexShaderInput
 {
@@ -34,9 +33,13 @@ VertexShaderOutput MainVS(VertexShaderInput input)
 
 float4 MainPS(VertexShaderOutput input) : COLOR
 {
-	if (ClipEnabled > 0.5)
-		clip(dot(input.WorldPosition, ClipPlane));
+	clip(dot(input.WorldPosition, ClipPlane));
 
+	return LineColor;
+}
+
+float4 MainPSNoClip(VertexShaderOutput input) : COLOR
+{
 	return LineColor;
 }
 
@@ -46,5 +49,14 @@ technique EdgeOutlineDrawing
 	{
 		VertexShader = compile VS_SHADERMODEL MainVS();
 		PixelShader = compile PS_SHADERMODEL MainPS();
+	}
+};
+
+technique EdgeOutlineDrawingNoClip
+{
+	pass P0
+	{
+		VertexShader = compile VS_SHADERMODEL MainVS();
+		PixelShader = compile PS_SHADERMODEL MainPSNoClip();
 	}
 };
