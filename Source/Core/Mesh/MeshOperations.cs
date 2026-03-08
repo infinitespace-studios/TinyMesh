@@ -1025,36 +1025,115 @@ public static class MeshOperations
         if (axis < 0 || axis > 2)
             throw new ArgumentOutOfRangeException(nameof(axis), "Axis must be 0 (X), 1 (Y), or 2 (Z).");
 
-        // Step 1: Clip vertices crossing the mirror plane and identify seam vertices.
-        var seamVertices = new HashSet<int>();
-        foreach (var v in mesh.Vertices.ToList())
-        {
-            var pos = v.Position;
-            float val = axis == 0 ? pos.X : axis == 1 ? pos.Y : pos.Z;
+        float GetAxisVal(Vector3 p) => axis == 0 ? p.X : axis == 1 ? p.Y : p.Z;
+        Vector3 SetAxisVal(Vector3 p, float val) => axis == 0
+            ? new Vector3(val, p.Y, p.Z) : axis == 1
+            ? new Vector3(p.X, val, p.Z) : new Vector3(p.X, p.Y, val);
 
+        // Step 1: Classify vertices relative to the mirror plane.
+        var positiveVerts = new HashSet<int>(); // val > threshold
+        var seamVerts = new HashSet<int>();     // |val| <= threshold
+        var negativeVerts = new HashSet<int>(); // val < -threshold
+
+        foreach (var v in mesh.Vertices)
+        {
+            float val = GetAxisVal(v.Position);
             if (val < -weldThreshold)
+                negativeVerts.Add(v.Id);
+            else if (val > weldThreshold)
+                positiveVerts.Add(v.Id);
+            else
+                seamVerts.Add(v.Id);
+        }
+
+        // Step 2: Classify faces and split those crossing the plane.
+        var facesToRemove = new List<Face>();
+        var newFacesToAdd = new List<(Vertex[] verts, Color color, Vector2 uv)>();
+
+        foreach (var face in mesh.Faces.ToList())
+        {
+            var verts = face.GetVertices().ToList();
+            bool hasPositive = verts.Any(v => positiveVerts.Contains(v.Id));
+            bool hasNegative = verts.Any(v => negativeVerts.Contains(v.Id));
+            bool hasSeam = verts.Any(v => seamVerts.Contains(v.Id));
+
+            if (!hasPositive && !hasSeam)
             {
-                // Clip to the mirror plane
-                pos = axis == 0 ? new Vector3(0, pos.Y, pos.Z)
-                    : axis == 1 ? new Vector3(pos.X, 0, pos.Z)
-                    : new Vector3(pos.X, pos.Y, 0);
-                v.Position = pos;
-                seamVertices.Add(v.Id);
+                // Entirely negative — delete
+                facesToRemove.Add(face);
             }
-            else if (MathF.Abs(val) <= weldThreshold)
+            else if (hasNegative)
             {
-                seamVertices.Add(v.Id);
+                // Mixed face — cut at the mirror plane
+                facesToRemove.Add(face);
+                var color = mesh.GetFaceColor(face);
+                var uv = mesh.GetFacePaletteUV(face);
+
+                // Build new vertex ring for the positive side:
+                // Walk edges; when crossing from positive→negative or vice versa,
+                // insert an intersection vertex on the plane.
+                var newRing = new List<Vertex>();
+                int n = verts.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    var curr = verts[i];
+                    var next = verts[(i + 1) % n];
+                    bool currNeg = negativeVerts.Contains(curr.Id);
+                    bool nextNeg = negativeVerts.Contains(next.Id);
+
+                    if (!currNeg)
+                    {
+                        newRing.Add(curr);
+                    }
+
+                    // If edge crosses the plane, insert intersection vertex
+                    if (currNeg != nextNeg)
+                    {
+                        float valCurr = GetAxisVal(curr.Position);
+                        float valNext = GetAxisVal(next.Position);
+                        float t = valCurr / (valCurr - valNext);
+                        var intersectPos = Vector3.Lerp(curr.Position, next.Position, t);
+                        intersectPos = SetAxisVal(intersectPos, 0); // snap to plane
+                        var iv = mesh.AddVertex(intersectPos);
+                        seamVerts.Add(iv.Id);
+                        newRing.Add(iv);
+                    }
+                }
+
+                if (newRing.Count >= 3)
+                    newFacesToAdd.Add((newRing.ToArray(), color, uv));
+            }
+            // else: entirely positive/seam — keep as-is
+        }
+
+        // Remove negative and mixed faces
+        foreach (var f in facesToRemove)
+            mesh.RemoveFace(f);
+
+        // Remove orphaned negative vertices
+        var negativeIdSet = new HashSet<int>(negativeVerts);
+        mesh.Vertices.RemoveAll(v => negativeIdSet.Contains(v.Id));
+
+        // Add cut faces
+        foreach (var (verts, color, uv) in newFacesToAdd)
+        {
+            var f = mesh.AddFace(verts);
+            if (f != null)
+            {
+                mesh.SetFaceColor(f, color);
+                mesh.SetFacePaletteUV(f, uv);
             }
         }
 
-        // Step 1b: Remove degenerate faces (all vertices on the seam after clipping).
-        // These faces lie entirely on the mirror plane and would produce duplicates.
-        var degenerateFaces = mesh.Faces.Where(f =>
-            f.GetVertices().All(v => seamVertices.Contains(v.Id))).ToList();
-        foreach (var f in degenerateFaces)
-            mesh.RemoveFace(f);
+        // Rebuild seam set after cuts (new intersection vertices were added)
+        seamVerts.Clear();
+        foreach (var v in mesh.Vertices)
+        {
+            if (MathF.Abs(GetAxisVal(v.Position)) <= weldThreshold)
+                seamVerts.Add(v.Id);
+        }
 
-        // Step 2: Snapshot existing geometry.
+        // Step 3: Snapshot the clean positive-side geometry.
         var originalVertices = mesh.Vertices.ToList();
         var originalFaces = mesh.Faces.ToList();
 
@@ -1062,11 +1141,11 @@ public static class MeshOperations
         foreach (var face in originalFaces)
             faceVertexLists[face.Id] = face.GetVertices().ToList();
 
-        // Step 3: Duplicate vertices (reuse seam vertices).
+        // Step 4: Create mirrored vertices (reuse seam vertices).
         var vertexMap = new Dictionary<int, Vertex>();
         foreach (var v in originalVertices)
         {
-            if (seamVertices.Contains(v.Id))
+            if (seamVerts.Contains(v.Id))
             {
                 vertexMap[v.Id] = v;
             }
@@ -1080,14 +1159,12 @@ public static class MeshOperations
             }
         }
 
-        // Step 4: Duplicate faces with reversed winding and copy colors/UVs.
-        // Skip faces where all mirrored vertices are the same as originals (all seam).
+        // Step 5: Create mirrored faces with reversed winding.
         foreach (var face in originalFaces)
         {
             var origVerts = faceVertexLists[face.Id];
             var mirroredVerts = origVerts.Select(v => vertexMap[v.Id]).Reverse().ToArray();
 
-            // Deduplicate: if mirroring collapsed vertices, skip degenerate faces
             var uniqueIds = new HashSet<int>(mirroredVerts.Select(v => v.Id));
             if (uniqueIds.Count < 3) continue;
 
@@ -1102,7 +1179,7 @@ public static class MeshOperations
             }
         }
 
-        // Step 5: Weld seam vertices.
+        // Step 6: Weld seam vertices.
         MergeByDistance(mesh, weldThreshold);
     }
 }
