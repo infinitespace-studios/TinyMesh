@@ -38,10 +38,11 @@ public class CircleSelectTool : ITool
 
         CircleCenter = input.MousePosition;
 
-        // Scroll wheel adjusts radius
+        // Scroll wheel adjusts radius (normalize raw delta which is typically ±120 per notch)
         if (input.ScrollDelta != 0)
         {
-            CircleRadius = MathHelper.Clamp(CircleRadius + input.ScrollDelta * 5f, 10f, 300f);
+            float normalizedScroll = input.ScrollDelta / 120f;
+            CircleRadius = MathHelper.Clamp(CircleRadius + normalizedScroll * 5f, 10f, 300f);
         }
 
         // Right click or Escape exits circle select mode
