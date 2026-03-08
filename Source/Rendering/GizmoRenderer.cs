@@ -13,6 +13,7 @@ public class GizmoRenderer : IDisposable
 {
     private readonly GraphicsDevice _graphicsDevice;
     private readonly Effect _gizmoEffect;
+    private readonly VertexPosition[] _lineVertices = new VertexPosition[2];
 
     private static readonly DepthStencilState NoDepthState = new()
     {
@@ -77,16 +78,13 @@ public class GizmoRenderer : IDisposable
         _gizmoEffect.Parameters["Brightness"].SetValue(brightness);
         _gizmoEffect.Parameters["Alpha"].SetValue(color.W);
 
-        var vertices = new[]
-        {
-            new VertexPosition(start),
-            new VertexPosition(end)
-        };
+        _lineVertices[0] = new VertexPosition(start);
+        _lineVertices[1] = new VertexPosition(end);
 
         foreach (var pass in _gizmoEffect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            _graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, vertices, 0, 1);
+            _graphicsDevice.DrawUserPrimitives(PrimitiveType.LineList, _lineVertices, 0, 1);
         }
     }
 

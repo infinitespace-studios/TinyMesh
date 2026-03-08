@@ -11,6 +11,7 @@ public class GridRenderer : IDisposable
     private readonly Effect _effect;
     private readonly VertexBuffer _vertexBuffer;
     private readonly IndexBuffer _indexBuffer;
+    private readonly DepthStencilState _gridDepthState;
 
     public GridRenderer(GraphicsDevice graphicsDevice, ContentManager content)
     {
@@ -32,6 +33,12 @@ public class GridRenderer : IDisposable
 
         _indexBuffer = new IndexBuffer(graphicsDevice, IndexElementSize.SixteenBits, 6, BufferUsage.WriteOnly);
         _indexBuffer.SetData(indices);
+
+        _gridDepthState = new DepthStencilState
+        {
+            DepthBufferEnable = true,
+            DepthBufferWriteEnable = false,
+        };
     }
 
     public void Draw(Camera camera)
@@ -41,11 +48,7 @@ public class GridRenderer : IDisposable
         var previousRasterizerState = _graphicsDevice.RasterizerState;
 
         _graphicsDevice.BlendState = BlendState.AlphaBlend;
-        _graphicsDevice.DepthStencilState = new DepthStencilState
-        {
-            DepthBufferEnable = true,
-            DepthBufferWriteEnable = false,
-        };
+        _graphicsDevice.DepthStencilState = _gridDepthState;
 
         _effect.Parameters["ViewProjection"].SetValue(camera.View * camera.Projection);
         _effect.Parameters["CameraPosition"].SetValue(camera.Position);
@@ -91,5 +94,6 @@ public class GridRenderer : IDisposable
     {
         _vertexBuffer.Dispose();
         _indexBuffer.Dispose();
+        _gridDepthState.Dispose();
     }
 }
