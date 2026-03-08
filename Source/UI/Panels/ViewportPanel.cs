@@ -24,6 +24,7 @@ public class ViewportPanel : IDisposable
     private const float ZoomSensitivity = 0.01f;
 
     public NumVector2 ViewportSize => _viewportSize;
+    public bool SuppressScrollZoom { get; set; }
 
     public ViewportPanel(GraphicsDevice graphicsDevice)
     {
@@ -81,8 +82,8 @@ public class ViewportPanel : IDisposable
             }
         }
 
-        // Scroll wheel: zoom
-        if (input.ScrollDelta != 0)
+        // Scroll wheel: zoom (suppressed when circle select consumes it)
+        if (input.ScrollDelta != 0 && !SuppressScrollZoom)
         {
             camera.Zoom(input.ScrollDelta * ZoomSensitivity);
         }

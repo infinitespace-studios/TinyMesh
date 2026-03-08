@@ -243,6 +243,7 @@ public class EditorState : IDisposable
 
         // Update viewport size from game window
         ViewportPanel.UpdateSize();
+        ViewportPanel.SuppressScrollZoom = ActiveTool == _circleSelectTool && _circleSelectTool.IsActive;
         var vpSize = ViewportPanel.ViewportSize;
         if (vpSize.X > 0 && vpSize.Y > 0)
         {

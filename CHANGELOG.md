@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - Bevel tool hotkey moved from B to Ctrl+B (B now used for Box Select)
+- Box Select now exits mode immediately after completing a selection
+- Circle Select scroll wheel no longer simultaneously zooms the camera
 
 ### Fixed
 - Mirror now properly cuts faces at the mirror plane instead of distorting them by clipping vertices — faces spanning the plane get split with new intersection vertices, producing clean geometry

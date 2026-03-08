@@ -72,6 +72,7 @@ public class BoxSelectTool : ITool
         {
             PerformSelection(camera, selection, mesh);
             IsDragging = false;
+            IsActive = false;
         }
     }
 
