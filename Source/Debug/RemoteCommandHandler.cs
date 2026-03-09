@@ -11,6 +11,7 @@ using TinyMesh.Editor;
 using TinyMesh.Editor.Selection;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
+using TinyMesh.UI.Panels;
 
 namespace TinyMesh.Debug;
 
@@ -631,8 +632,8 @@ public static class RemoteCommandHandler
             displayMode = state.DisplayMode.ToString(),
             viewport = new
             {
-                width = 0,
-                height = 0
+                width = (int)state.ViewportPanel.ViewportSize.X,
+                height = (int)state.ViewportPanel.ViewportSize.Y
             },
             camera = new
             {
