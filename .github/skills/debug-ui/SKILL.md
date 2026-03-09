@@ -102,6 +102,9 @@ On failure:
 | `select_all` | — | Select all elements (mode-dependent) |
 | `deselect_all` | — | Deselect everything |
 | `select_object` | `{"name":"Cube"}` | Select a scene object by name |
+| `select_element` | `{"id":3}` | Select a vertex/edge/face by ID (respects current edit mode) |
+
+The `select_element` command accepts an optional `"additive":"true"` arg to add to existing selection instead of replacing it.
 
 ### Tools
 | Command | Description |
@@ -145,6 +148,13 @@ On failure:
 | `delete_object` | `{"name":"Cube"}` (optional) | Delete active or named object |
 | `scene_clear` | — | Remove all objects |
 | `toggle_wireframe` | — | Toggle wireframe rendering |
+
+### Transform
+| Command | Args | Description |
+|---------|------|-------------|
+| `set_position` | `{"name":"Cube", "x":0, "y":2, "z":0}` | Set object position (name optional, defaults to active; x/y/z optional, default to current) |
+| `set_rotation` | `{"name":"Cube", "x":0, "y":45, "z":0}` | Set object rotation in degrees |
+| `set_scale` | `{"name":"Cube", "x":2, "y":2, "z":2}` | Set object scale |
 
 ### Hierarchy
 | Command | Args | Description |
@@ -372,6 +382,12 @@ This restores normal hardware input.
 - **Mouse position is absolute** (screen pixels). Mouse delta is computed automatically between frames.
 - **Double-tap detection** works — press a key, release it, then press again within 300ms (use `input_frame` with `{"elapsed":0.1}` between taps).
 - **Commands still work** during remote input mode. You can mix `input_*` commands with regular commands like `add_cube` or `screenshot`.
+- **CRITICAL: Establish mouse position BEFORE activating tools.** When entering remote input mode, the mouse starts at (0,0). If you press G (move) or E (extrude) without first setting the mouse position and advancing a frame, the first `input_mouse_move` creates a huge delta from (0,0) that the tool consumes. Always do:
+  ```bash
+  input_begin → input_mouse_move to starting position → input_frame → input_frame → THEN activate tool
+  ```
+- **Mouse clicks do NOT select faces/vertices.** Remote input only affects the game's `InputManager`, but ImGui reads mouse state directly from the OS. The `IsMouseOverUI()` guard blocks face/vertex selection clicks since ImGui always reports `WantCaptureMouse=true` during remote input. Use `select_element` or `select_all` commands instead.
+- **Use commands for selection, input injection for tools.** The recommended pattern is: use commands (`select_element`, `select_all`, `mode_face`) to set up selection, then use input injection only for interactive tool operations (move/extrude/rotate drag).
 
 ## Common Workflows
 
@@ -398,36 +414,108 @@ curl -s -H "Authorization: Bearer $TOKEN" $URL/screenshot -o subdivided.png
 
 ### Extrude a face using input injection
 ```bash
-# Set up: add cube, enter edit mode, select face
+# Set up: add cube, enter edit mode, select a single face by ID
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"add_cube"}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"mode_edit"}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"mode_face"}'
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"select_all"}'
 
-# Switch to remote input to press E (extrude hotkey) and drag
+# Find the right face: use /status/full to see face normals and pick by ID
+# Default cube face normals: 0=(-Z), 1=(+Z), 2=(-X), 3=(+X), 4=(-Y), 5=(+Y)
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"select_element", "args":{"id":3}}'
+
+# Switch to remote input — establish mouse position FIRST
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_begin"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_move", "args":{"x":400, "y":300}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
 
 # Press E to start extrude
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_key_press", "args":{"key":"E"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_press", "args":{"key":"E"}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_key_release", "args":{"key":"E"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_release", "args":{"key":"E"}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
 
-# Drag mouse to extrude
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_mouse_move", "args":{"x":400, "y":300}}'
+# Press X to constrain extrude to X axis
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_press", "args":{"key":"X"}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_mouse_move", "args":{"x":400, "y":200}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_release", "args":{"key":"X"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# Drag mouse to extrude — check /status/full to measure displacement and adjust
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_move", "args":{"x":500, "y":300}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
 
 # Confirm with left click
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_mouse_button_press", "args":{"button":"left"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_button_press", "args":{"button":"left"}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
-curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_mouse_button_release", "args":{"button":"left"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_button_release", "args":{"button":"left"}}'
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
 
 # Return to hardware input and verify
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_end"}'
 curl -s -H "Authorization: Bearer $TOKEN" $URL/screenshot -o extruded.png
+```
+
+### Move an object up using input injection
+```bash
+# Select the object first
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"select_object","args":{"name":"Cube"}}'
+
+# Enter remote input and establish mouse position
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_begin"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_move","args":{"x":400,"y":400}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# G to grab/move
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_press","args":{"key":"G"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_release","args":{"key":"G"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# Y to constrain to vertical axis
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_press","args":{"key":"Y"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_key_release","args":{"key":"Y"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# Drag mouse upward (screen Y decreases = up in world Y)
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_move","args":{"x":400,"y":290}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# Confirm with left click
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_button_press","args":{"button":"left"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"input_mouse_button_release","args":{"button":"left"}}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_frame"}'
+
+# Exit remote input
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_end"}'
+```
+
+### Move an object directly (no mouse input needed)
+```bash
+# set_position is simpler when you know the exact coordinates
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"set_position","args":{"name":"Cube","y":2}}'
 ```
 
 ### Build a parent-child hierarchy and verify
@@ -466,6 +554,48 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"u
 curl -s -H "Authorization: Bearer $TOKEN" $URL/status/full?object=Cube | jq '.scene.objects[0].mesh.faceCount'
 # Expected: 6
 ```
+
+## Launching the App and Getting the Token
+
+To use the debug server, launch the app in Debug mode and capture the auth token from stdout:
+
+```bash
+# Launch (async so you can continue sending commands)
+cd /path/to/TinyMesh
+dotnet run --project Source/TinyMesh.csproj 2>&1 &
+
+# The token appears in output like:
+# [DebugServer] Auth token: 2d126eb14a104341a6ff9ddb4c4888c7
+
+# Set up shell variables for convenience
+TOKEN="<paste token here>"
+URL="http://localhost:9823"
+H="Authorization: Bearer $TOKEN"
+cmd() { curl -s -H "$H" -X POST $URL/command -d "$1"; }
+```
+
+## Default Cube Face IDs
+
+The default cube's faces have predictable normals:
+
+| Face ID | Normal | Direction |
+|---------|--------|-----------|
+| 0 | (0,0,-1) | Back (-Z) |
+| 1 | (0,0,1) | Front (+Z) |
+| 2 | (-1,0,0) | Left (-X) |
+| 3 | (1,0,0) | Right (+X) |
+| 4 | (0,-1,0) | Bottom (-Y) |
+| 5 | (0,1,0) | Top (+Y) |
+
+Use `/status/full` to verify: `curl -s -H "$H" $URL/status/full?object=Cube | jq '.scene.objects[0].mesh.faces'`
+
+## Known Limitations
+
+- **Mouse clicks cannot select faces/vertices in remote input mode.** ImGui reads OS mouse state directly (not from RemoteInputManager), so `WantCaptureMouse` stays true and blocks raycasted selection. Use `select_element`, `select_all`, or `select_object` commands instead.
+- **Mouse drag distances are non-linear.** The tool sensitivity is `0.002 * camera.Distance` and movement is projected through camera-relative vectors. Use `/status/full` to check vertex positions during drag and adjust incrementally rather than trying to calculate exact pixel distances.
+- **Viewport size is (0,0) in headless/test mode.** The `ViewportPanel.ViewportSize` only has real values when the app window is open and rendering.
+- **Extrude all faces of a cube has no visible effect.** When all faces are selected, every edge is shared, so there are no boundary edges to create side walls. Select individual faces for meaningful extrusion.
+- **Mesh operations go through CommandStack.** All mesh operations (extrude, subdivide, delete, flip normals, merge, duplicate) pushed through the debug server are undoable via the `undo` command.
 
 ## Notes
 
