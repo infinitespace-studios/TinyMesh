@@ -24,6 +24,23 @@ namespace TinyMesh.Editor
         public MirrorAxis MirrorAxis { get; set; } = MirrorAxis.X;
         public Vector3 PivotOffset { get; set; } = Vector3.Zero;
 
+        public SceneObject Parent { get; set; }
+        public List<SceneObject> Children { get; private set; } = new List<SceneObject>();
+
+        /// <summary>
+        /// Computed world transform: local Transform * parent's WorldTransform.
+        /// If no parent, equals Transform.
+        /// </summary>
+        public Matrix WorldTransform
+        {
+            get
+            {
+                if (Parent == null)
+                    return Transform;
+                return Transform * Parent.WorldTransform;
+            }
+        }
+
         public SceneObject(string name, HalfEdgeMesh mesh)
         {
             Name = name;
@@ -58,6 +75,20 @@ namespace TinyMesh.Editor
 
         public void RemoveObject(SceneObject obj)
         {
+            // Reparent children to root (detach from removed parent)
+            foreach (var child in obj.Children.ToList())
+            {
+                child.Parent = null;
+            }
+            obj.Children.Clear();
+
+            // Remove from own parent's children list
+            if (obj.Parent != null)
+            {
+                obj.Parent.Children.Remove(obj);
+                obj.Parent = null;
+            }
+
             Objects.Remove(obj);
             if (ActiveObject == obj)
                 ActiveObject = null;
@@ -80,6 +111,75 @@ namespace TinyMesh.Editor
         public IEnumerable<SceneObject> GetVisibleObjects()
         {
             return Objects.Where(o => o.IsVisible);
+        }
+
+        public IEnumerable<SceneObject> GetRootObjects()
+        {
+            return Objects.Where(o => o.Parent == null);
+        }
+
+        /// <summary>
+        /// Set the parent of a child object. Pass null to unparent.
+        /// Returns false if the operation would create a cycle.
+        /// </summary>
+        public bool SetParent(SceneObject child, SceneObject newParent)
+        {
+            if (child == newParent)
+                return false;
+
+            // Check for cycles: walk up from newParent to root, if we hit child it's a cycle
+            if (newParent != null)
+            {
+                var current = newParent;
+                while (current != null)
+                {
+                    if (current == child)
+                        return false;
+                    current = current.Parent;
+                }
+            }
+
+            // Remove from old parent
+            if (child.Parent != null)
+                child.Parent.Children.Remove(child);
+
+            child.Parent = newParent;
+
+            if (newParent != null)
+                newParent.Children.Add(child);
+
+            return true;
+        }
+
+        public void Unparent(SceneObject child)
+        {
+            if (child.Parent == null)
+                return;
+
+            child.Parent.Children.Remove(child);
+            child.Parent = null;
+        }
+
+        /// <summary>
+        /// Move an object to a new index among its siblings.
+        /// For root objects, reorders within the Objects list.
+        /// For children, reorders within parent's Children list.
+        /// </summary>
+        public void MoveInHierarchy(SceneObject obj, int newIndex)
+        {
+            if (obj.Parent != null)
+            {
+                var siblings = obj.Parent.Children;
+                siblings.Remove(obj);
+                newIndex = System.Math.Clamp(newIndex, 0, siblings.Count);
+                siblings.Insert(newIndex, obj);
+            }
+            else
+            {
+                Objects.Remove(obj);
+                newIndex = System.Math.Clamp(newIndex, 0, Objects.Count);
+                Objects.Insert(newIndex, obj);
+            }
         }
     }
 }

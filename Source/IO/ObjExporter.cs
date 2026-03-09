@@ -119,7 +119,7 @@ public static class ObjExporter
                 vertexIndexMap[v.Id] = index++;
                 // Bake object transform into vertex positions (OBJ has no transform concept)
                 // Transform includes pivot offset, scale, rotation, and translation
-                var worldPos = Vector3.Transform(v.Position, obj.Transform);
+                var worldPos = Vector3.Transform(v.Position, obj.WorldTransform);
                 writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
                     "v {0:G9} {1:G9} {2:G9}", worldPos.X, worldPos.Y, worldPos.Z));
             }

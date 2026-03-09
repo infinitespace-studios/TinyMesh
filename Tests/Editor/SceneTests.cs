@@ -303,5 +303,223 @@ namespace TinyMesh.Tests.Editor
         }
 
         #endregion
+
+        #region Hierarchy Tests
+
+        [Fact]
+        public void SceneObject_HasNoParentByDefault()
+        {
+            var obj = new SceneObject("Test", CreateTestMesh());
+            Assert.Null(obj.Parent);
+            Assert.Empty(obj.Children);
+        }
+
+        [Fact]
+        public void Scene_SetParent_EstablishesRelationship()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+
+            scene.SetParent(child, parent);
+
+            Assert.Equal(parent, child.Parent);
+            Assert.Contains(child, parent.Children);
+        }
+
+        [Fact]
+        public void Scene_SetParent_NullUnparents()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+            scene.SetParent(child, parent);
+
+            scene.SetParent(child, null);
+
+            Assert.Null(child.Parent);
+            Assert.DoesNotContain(child, parent.Children);
+        }
+
+        [Fact]
+        public void Scene_SetParent_RemovesFromOldParent()
+        {
+            var scene = new Scene();
+            var oldParent = scene.AddObject("OldParent", CreateTestMesh());
+            var newParent = scene.AddObject("NewParent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+            scene.SetParent(child, oldParent);
+
+            scene.SetParent(child, newParent);
+
+            Assert.Equal(newParent, child.Parent);
+            Assert.DoesNotContain(child, oldParent.Children);
+            Assert.Contains(child, newParent.Children);
+        }
+
+        [Fact]
+        public void Scene_SetParent_DetectsCycle_SelfParent()
+        {
+            var scene = new Scene();
+            var obj = scene.AddObject("Obj", CreateTestMesh());
+
+            Assert.False(scene.SetParent(obj, obj));
+            Assert.Null(obj.Parent);
+        }
+
+        [Fact]
+        public void Scene_SetParent_DetectsCycle_Indirect()
+        {
+            var scene = new Scene();
+            var a = scene.AddObject("A", CreateTestMesh());
+            var b = scene.AddObject("B", CreateTestMesh());
+            var c = scene.AddObject("C", CreateTestMesh());
+            scene.SetParent(b, a);
+            scene.SetParent(c, b);
+
+            // Trying to parent A under C would create A→B→C→A cycle
+            Assert.False(scene.SetParent(a, c));
+            Assert.Null(a.Parent);
+        }
+
+        [Fact]
+        public void Scene_Unparent_DetachesChild()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+            scene.SetParent(child, parent);
+
+            scene.Unparent(child);
+
+            Assert.Null(child.Parent);
+            Assert.DoesNotContain(child, parent.Children);
+        }
+
+        [Fact]
+        public void Scene_RootObjects_ReturnsOnlyRoots()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+            var standalone = scene.AddObject("Standalone", CreateTestMesh());
+            scene.SetParent(child, parent);
+
+            var roots = scene.GetRootObjects().ToList();
+
+            Assert.Equal(2, roots.Count);
+            Assert.Contains(parent, roots);
+            Assert.Contains(standalone, roots);
+            Assert.DoesNotContain(child, roots);
+        }
+
+        [Fact]
+        public void Scene_RemoveObject_ReparentsChildrenToRoot()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var child = scene.AddObject("Child", CreateTestMesh());
+            scene.SetParent(child, parent);
+
+            scene.RemoveObject(parent);
+
+            Assert.Null(child.Parent);
+            Assert.Contains(child, scene.Objects);
+        }
+
+        [Fact]
+        public void SceneObject_WorldTransform_EqualsLocalWhenNoParent()
+        {
+            var obj = new SceneObject("Test", CreateTestMesh());
+            obj.Position = new Vector3(1, 2, 3);
+            obj.UpdateTransformFromComponents();
+
+            Assert.Equal(obj.Transform, obj.WorldTransform);
+        }
+
+        [Fact]
+        public void SceneObject_WorldTransform_IncludesParentTransform()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            parent.Position = new Vector3(10, 0, 0);
+            parent.UpdateTransformFromComponents();
+
+            var child = scene.AddObject("Child", CreateTestMesh());
+            child.Position = new Vector3(0, 5, 0);
+            child.UpdateTransformFromComponents();
+            scene.SetParent(child, parent);
+
+            var worldTransform = child.WorldTransform;
+            var worldPos = worldTransform.Translation;
+
+            // Child at (0,5,0) local + parent at (10,0,0) = world (10,5,0)
+            Assert.Equal(10f, worldPos.X, 4);
+            Assert.Equal(5f, worldPos.Y, 4);
+            Assert.Equal(0f, worldPos.Z, 4);
+        }
+
+        [Fact]
+        public void SceneObject_WorldTransform_ThreeLevelHierarchy()
+        {
+            var scene = new Scene();
+            var grandparent = scene.AddObject("GP", CreateTestMesh());
+            grandparent.Position = new Vector3(1, 0, 0);
+            grandparent.UpdateTransformFromComponents();
+
+            var parent = scene.AddObject("P", CreateTestMesh());
+            parent.Position = new Vector3(0, 2, 0);
+            parent.UpdateTransformFromComponents();
+
+            var child = scene.AddObject("C", CreateTestMesh());
+            child.Position = new Vector3(0, 0, 3);
+            child.UpdateTransformFromComponents();
+
+            scene.SetParent(parent, grandparent);
+            scene.SetParent(child, parent);
+
+            var worldPos = child.WorldTransform.Translation;
+            Assert.Equal(1f, worldPos.X, 4);
+            Assert.Equal(2f, worldPos.Y, 4);
+            Assert.Equal(3f, worldPos.Z, 4);
+        }
+
+        [Fact]
+        public void Scene_MoveInHierarchy_ReordersSiblings()
+        {
+            var scene = new Scene();
+            var parent = scene.AddObject("Parent", CreateTestMesh());
+            var c1 = scene.AddObject("C1", CreateTestMesh());
+            var c2 = scene.AddObject("C2", CreateTestMesh());
+            var c3 = scene.AddObject("C3", CreateTestMesh());
+            scene.SetParent(c1, parent);
+            scene.SetParent(c2, parent);
+            scene.SetParent(c3, parent);
+
+            // Move c3 to index 0
+            scene.MoveInHierarchy(c3, 0);
+
+            Assert.Equal(c3, parent.Children[0]);
+            Assert.Equal(c1, parent.Children[1]);
+            Assert.Equal(c2, parent.Children[2]);
+        }
+
+        [Fact]
+        public void Scene_MoveInHierarchy_RootObjects()
+        {
+            var scene = new Scene();
+            var obj1 = scene.AddObject("Obj1", CreateTestMesh());
+            var obj2 = scene.AddObject("Obj2", CreateTestMesh());
+            var obj3 = scene.AddObject("Obj3", CreateTestMesh());
+
+            // Move obj3 to index 0 in the root objects list
+            scene.MoveInHierarchy(obj3, 0);
+
+            Assert.Equal(obj3, scene.Objects[0]);
+            Assert.Equal(obj1, scene.Objects[1]);
+            Assert.Equal(obj2, scene.Objects[2]);
+        }
+
+        #endregion
     }
 }

@@ -88,6 +88,11 @@ public static class RemoteCommandHandler
                 // --- Wireframe ---
                 "toggle_wireframe" => ToggleWireframe(state),
 
+                // --- Hierarchy ---
+                "set_parent"        => SetParentCmd(state, args),
+                "unparent"          => UnparentCmd(state, args),
+                "move_in_hierarchy" => MoveInHierarchyCmd(state, args),
+
 #if DEBUG
                 // --- Remote Input ---
                 "input_begin"              => InputBegin(state),
@@ -383,6 +388,70 @@ public static class RemoteCommandHandler
 
     #endregion
 
+    #region Hierarchy
+
+    private static CommandResult SetParentCmd(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var childName = GetStringArg(args, "child");
+        var parentName = GetStringArg(args, "parent");
+        if (childName == null)
+            return Fail("set_parent", "Missing 'child' arg");
+        if (parentName == null)
+            return Fail("set_parent", "Missing 'parent' arg");
+
+        var child = state.Scene.Objects.FirstOrDefault(o =>
+            o.Name.Equals(childName, StringComparison.OrdinalIgnoreCase));
+        if (child == null)
+            return Fail("set_parent", $"Child '{childName}' not found");
+
+        var parent = state.Scene.Objects.FirstOrDefault(o =>
+            o.Name.Equals(parentName, StringComparison.OrdinalIgnoreCase));
+        if (parent == null)
+            return Fail("set_parent", $"Parent '{parentName}' not found");
+
+        var cmd = new Core.Commands.SetParentCommand(state.Scene, child, parent);
+        state.CommandStack.Execute(cmd);
+        return Ok("set_parent", $"Set parent of '{child.Name}' to '{parent.Name}'");
+    }
+
+    private static CommandResult UnparentCmd(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var name = GetStringArg(args, "name");
+        SceneObject obj;
+        if (name != null)
+            obj = state.Scene.Objects.FirstOrDefault(o =>
+                o.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        else
+            obj = state.Scene.ActiveObject;
+
+        if (obj == null)
+            return Fail("unparent", "No object found");
+        if (obj.Parent == null)
+            return Fail("unparent", $"'{obj.Name}' has no parent");
+
+        var cmd = new Core.Commands.SetParentCommand(state.Scene, obj, null);
+        state.CommandStack.Execute(cmd);
+        return Ok("unparent", $"Unparented '{obj.Name}'");
+    }
+
+    private static CommandResult MoveInHierarchyCmd(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var name = GetStringArg(args, "name");
+        if (name == null)
+            return Fail("move_in_hierarchy", "Missing 'name' arg");
+
+        var obj = state.Scene.Objects.FirstOrDefault(o =>
+            o.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (obj == null)
+            return Fail("move_in_hierarchy", $"Object '{name}' not found");
+
+        int index = (int)GetFloatArg(args, "index", 0f);
+        state.Scene.MoveInHierarchy(obj, index);
+        return Ok("move_in_hierarchy", $"Moved '{obj.Name}' to index {index}");
+    }
+
+    #endregion
+
     #region Remote Input
 #if DEBUG
 
@@ -514,7 +583,9 @@ public static class RemoteCommandHandler
                 isVisible = o.IsVisible,
                 vertices = o.Mesh?.Vertices.Count ?? 0,
                 faces = o.Mesh?.Faces.Count ?? 0,
-                position = $"{o.Position.X},{o.Position.Y},{o.Position.Z}"
+                position = $"{o.Position.X},{o.Position.Y},{o.Position.Z}",
+                parent = o.Parent?.Name,
+                children = o.Children.Select(c => c.Name).ToArray()
             }).ToArray(),
             camera = new
             {
@@ -577,6 +648,9 @@ public static class RemoteCommandHandler
             new { command = "delete_object", description = "Delete active or named object", args = new { name = "string (optional)" } },
             new { command = "scene_clear", description = "Remove all objects from scene" },
             new { command = "toggle_wireframe", description = "Toggle wireframe rendering" },
+            new { command = "set_parent", description = "Set parent of an object", args = new { child = "string", parent = "string" } },
+            new { command = "unparent", description = "Remove parent from object", args = new { name = "string (optional, defaults to active)" } },
+            new { command = "move_in_hierarchy", description = "Reorder object among siblings", args = new { name = "string", index = "int" } },
 #if DEBUG
             new { command = "input_begin", description = "Switch to remote input mode (disables hardware input)" },
             new { command = "input_end", description = "Restore hardware input mode" },

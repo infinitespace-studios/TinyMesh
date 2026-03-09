@@ -528,7 +528,7 @@ public class EditorState : IDisposable
 
         foreach (var obj in Scene.Objects)
         {
-            var hit = RayCaster.CastAgainstMesh(ray, obj.Mesh, obj.Transform, SelectionMode.Face);
+            var hit = RayCaster.CastAgainstMesh(ray, obj.Mesh, obj.WorldTransform, SelectionMode.Face);
             if (hit.HasValue && hit.Value.Distance < closestDist)
             {
                 closestDist = hit.Value.Distance;
@@ -557,7 +557,7 @@ public class EditorState : IDisposable
 
         var vp = ViewportPanel.GetViewport();
         _boneEditTool.SetViewport(vp);
-        _boneEditTool.Update(InputManager, Camera, active.Armature, active.Transform);
+        _boneEditTool.Update(InputManager, Camera, active.Armature, active.WorldTransform);
     }
 
     private void UpdatePoseMode(GameTime gameTime, bool keyboardFree, bool mouseFree)
@@ -567,7 +567,7 @@ public class EditorState : IDisposable
 
         var vp = ViewportPanel.GetViewport();
         _boneSelectTool.SetViewport(vp);
-        _boneSelectTool.UpdatePose(InputManager, Camera, active.Armature, active.Transform,
+        _boneSelectTool.UpdatePose(InputManager, Camera, active.Armature, active.WorldTransform,
             keyboardFree, mouseFree);
     }
 
@@ -605,7 +605,7 @@ public class EditorState : IDisposable
         var vp = ViewportPanel.GetViewport();
         _boneSelectTool.SetViewport(vp);
         if (mouseFree)
-            _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.Transform);
+            _boneSelectTool.UpdateWithArmature(InputManager, Camera, active.Armature, active.WorldTransform);
 
         if (keyboardFree)
         {
@@ -714,19 +714,19 @@ public class EditorState : IDisposable
         if (_selectTool != null)
         {
             _selectTool.SetViewport(vp);
-            _selectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+            _selectTool.WorldTransform = Scene.ActiveObject?.WorldTransform ?? Matrix.Identity;
         }
         if (_loopCutTool != null)
             _loopCutTool.SetViewport(vp);
         if (_boxSelectTool != null)
         {
             _boxSelectTool.SetViewport(vp);
-            _boxSelectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+            _boxSelectTool.WorldTransform = Scene.ActiveObject?.WorldTransform ?? Matrix.Identity;
         }
         if (_circleSelectTool != null)
         {
             _circleSelectTool.SetViewport(vp);
-            _circleSelectTool.WorldTransform = Scene.ActiveObject?.Transform ?? Matrix.Identity;
+            _circleSelectTool.WorldTransform = Scene.ActiveObject?.WorldTransform ?? Matrix.Identity;
         }
 
         // Always run select tool for click-picking when no transform is active
@@ -769,12 +769,12 @@ public class EditorState : IDisposable
         // Draw selection highlights in edit mode
         if (CurrentMode == EditorMode.Edit && Scene.ActiveObject != null)
         {
-            SelectionRenderer.Draw(gd, Camera, SelectionManager, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform);
+            SelectionRenderer.Draw(gd, Camera, SelectionManager, Scene.ActiveObject.Mesh, Scene.ActiveObject.WorldTransform);
 
             // Draw loop cut preview line
             if (_loopCutTool.IsPreview && _loopCutTool.PreviewLoop.Count >= 2)
             {
-                SelectionRenderer.DrawLoopCutPreview(gd, Camera, _loopCutTool.PreviewLoop, Scene.ActiveObject.Transform);
+                SelectionRenderer.DrawLoopCutPreview(gd, Camera, _loopCutTool.PreviewLoop, Scene.ActiveObject.WorldTransform);
             }
         }
 
@@ -794,7 +794,8 @@ public class EditorState : IDisposable
                 * Matrix.CreateRotationX(MathHelper.ToRadians(obj.Rotation.X))
                 * Matrix.CreateRotationY(MathHelper.ToRadians(obj.Rotation.Y))
                 * Matrix.CreateRotationZ(MathHelper.ToRadians(obj.Rotation.Z))
-                * Matrix.CreateTranslation(obj.Position));
+                * Matrix.CreateTranslation(obj.Position)
+                * (obj.Parent?.WorldTransform ?? Matrix.Identity));
 
             GizmoRenderer.Draw(Camera, pivotWorld);
         }
@@ -804,7 +805,7 @@ public class EditorState : IDisposable
         {
             int activeBoneId = _weightBrushTool?.ActiveBoneId ?? -1;
             if (activeBoneId >= 0)
-                WeightOverlayRenderer.Draw(Camera, Scene.ActiveObject.Mesh, Scene.ActiveObject.Transform, activeBoneId);
+                WeightOverlayRenderer.Draw(Camera, Scene.ActiveObject.Mesh, Scene.ActiveObject.WorldTransform, activeBoneId);
 
             // Draw brush preview circle on mesh surface
             if (_weightBrushTool.BrushCursorPosition.HasValue && _weightBrushTool.BrushCursorNormal.HasValue)
@@ -813,7 +814,7 @@ public class EditorState : IDisposable
                     _weightBrushTool.BrushCursorPosition.Value,
                     _weightBrushTool.BrushCursorNormal.Value,
                     _weightBrushTool.Radius,
-                    Scene.ActiveObject.Transform);
+                    Scene.ActiveObject.WorldTransform);
             }
         }
 
@@ -822,7 +823,7 @@ public class EditorState : IDisposable
             (CurrentMode == EditorMode.ArmatureEdit || CurrentMode == EditorMode.Pose ||
              CurrentMode == EditorMode.WeightPaint || CurrentMode == EditorMode.Animate))
         {
-            BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.Transform, SelectedBoneId, _boneSelectTool.HoveredBoneId);
+            BoneRenderer.Draw(Camera, Scene.ActiveObject.Armature, Scene.ActiveObject.WorldTransform, SelectedBoneId, _boneSelectTool.HoveredBoneId);
 
             // Draw transform gizmo at selected bone in Pose mode
             if (CurrentMode == EditorMode.Pose && SelectedBoneId >= 0)
@@ -830,7 +831,7 @@ public class EditorState : IDisposable
                 var bone = Scene.ActiveObject.Armature.FindBone(SelectedBoneId);
                 if (bone != null)
                 {
-                    var boneWorldPos = Vector3.Transform(bone.HeadPosition, Scene.ActiveObject.Transform);
+                    var boneWorldPos = Vector3.Transform(bone.HeadPosition, Scene.ActiveObject.WorldTransform);
                     Vector3? boneAxis = _boneSelectTool?.AxisConstraint;
                     GizmoRenderer.Draw(Camera, boneWorldPos, boneAxis);
                 }

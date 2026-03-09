@@ -225,7 +225,7 @@ namespace TinyMesh.Rendering
 
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
                     _graphicsDevice.Indices = buffers.SolidIB;
-                    _flatShadingEffect.Parameters["World"]?.SetValue(obj.Transform);
+                    _flatShadingEffect.Parameters["World"]?.SetValue(obj.WorldTransform);
 
                     if (obj.MirrorEnabled)
                     {
@@ -259,9 +259,9 @@ namespace TinyMesh.Rendering
 
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);
 
-                    var wvp = obj.Transform * viewProjection;
+                    var wvp = obj.WorldTransform * viewProjection;
                     _edgeOutlineEffect.Parameters["WorldViewProjection"].SetValue(wvp);
-                    _edgeOutlineEffect.Parameters["World"]?.SetValue(obj.Transform);
+                    _edgeOutlineEffect.Parameters["World"]?.SetValue(obj.WorldTransform);
 
                     var edgeColorVec = obj.IsSelected ? Theme.SelectEdge : Theme.MeshEdge;
                     _edgeOutlineEffect.Parameters["LineColor"].SetValue(
@@ -298,7 +298,7 @@ namespace TinyMesh.Rendering
                     if (obj.Mesh == null || !obj.MirrorEnabled) continue;
                     if (!_bufferCache.TryGetValue(obj, out var buffers) || buffers.SolidTriangleCount == 0) continue;
 
-                    var mirrorTransform = obj.Transform * GetMirrorScale(obj.MirrorAxis);
+                    var mirrorTransform = obj.WorldTransform * GetMirrorScale(obj.MirrorAxis);
                     var mirrorClipPlane = -GetMirrorClipPlane(obj.MirrorAxis);
 
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
@@ -331,7 +331,7 @@ namespace TinyMesh.Rendering
                     if (!_bufferCache.TryGetValue(obj, out var buffers)) continue;
                     if (buffers.SolidTriangleCount == 0 || buffers.WireLineCount == 0) continue;
 
-                    var mirrorTransform = obj.Transform * GetMirrorScale(obj.MirrorAxis);
+                    var mirrorTransform = obj.WorldTransform * GetMirrorScale(obj.MirrorAxis);
                     var mirrorClipPlane = -GetMirrorClipPlane(obj.MirrorAxis);
 
                     _graphicsDevice.SetVertexBuffer(buffers.WireVB);

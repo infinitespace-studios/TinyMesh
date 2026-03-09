@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Scene Hierarchy / Parenting** — parent meshes to one another for hierarchical scene organization
+  - SceneObject now has Parent/Children properties with computed WorldTransform
+  - Scene.SetParent(), Unparent(), GetRootObjects(), MoveInHierarchy() with cycle detection
+  - SetParentCommand with full undo/redo support (preserves world position on reparent)
+  - SceneHierarchyPanel rewritten as recursive tree with drag-drop reparenting
+  - Debug server commands: set_parent, unparent, move_in_hierarchy
+  - .tmesh format v4 with parent-child serialization (backward compatible with v1-v3)
+  - glTF export/import preserves hierarchy via node tree
 - Inset Face tool (I key in Face edit mode) — creates smaller inner faces connected by side quads
 - Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
 - InsetCommand for full undo/redo support
