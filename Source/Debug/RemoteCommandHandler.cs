@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Input;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
@@ -212,9 +213,10 @@ public static class RemoteCommandHandler
         if (mesh == null) return Fail("extrude", "No active mesh");
         var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
         if (faces.Count == 0) return Fail("extrude", "No faces selected");
-        var newFaces = MeshOperations.ExtrudeFaces(mesh, faces);
+        var cmd = new ExtrudeCommand(mesh, faces);
+        state.CommandStack.Execute(cmd);
         MarkDirty(state);
-        return Ok("extrude", $"Extruded {faces.Count} face(s)", new { newFaceCount = newFaces.Count });
+        return Ok("extrude", $"Extruded {faces.Count} face(s)", new { newFaceCount = mesh.Faces.Count });
     }
 
     private static CommandResult MeshOp_Subdivide(EditorState state)
@@ -223,9 +225,10 @@ public static class RemoteCommandHandler
         if (mesh == null) return Fail("subdivide", "No active mesh");
         var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
         if (faces.Count == 0) return Fail("subdivide", "No faces selected");
-        var newFaces = MeshOperations.Subdivide(mesh, faces);
+        var cmd = new SubdivideCommand(mesh, faces);
+        state.CommandStack.Execute(cmd);
         MarkDirty(state);
-        return Ok("subdivide", $"Subdivided {faces.Count} face(s)", new { newFaceCount = newFaces.Count });
+        return Ok("subdivide", $"Subdivided {faces.Count} face(s)", new { newFaceCount = mesh.Faces.Count });
     }
 
     private static CommandResult MeshOp_DeleteFaces(EditorState state)
@@ -234,7 +237,8 @@ public static class RemoteCommandHandler
         if (mesh == null) return Fail("delete_faces", "No active mesh");
         var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
         if (faces.Count == 0) return Fail("delete_faces", "No faces selected");
-        MeshOperations.DeleteFaces(mesh, faces);
+        var cmd = new DeleteCommand(mesh, faces);
+        state.CommandStack.Execute(cmd);
         state.SelectionManager.DeselectAll();
         MarkDirty(state);
         return Ok("delete_faces", $"Deleted {faces.Count} face(s)");
@@ -246,7 +250,8 @@ public static class RemoteCommandHandler
         if (mesh == null) return Fail("flip_normals", "No active mesh");
         var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
         if (faces.Count == 0) return Fail("flip_normals", "No faces selected");
-        MeshOperations.FlipNormals(mesh, faces);
+        var cmd = new FlipNormalsCommand(mesh, faces);
+        state.CommandStack.Execute(cmd);
         MarkDirty(state);
         return Ok("flip_normals", $"Flipped normals on {faces.Count} face(s)");
     }
@@ -265,7 +270,8 @@ public static class RemoteCommandHandler
             "last" => MergeMode.AtLast,
             _ => MergeMode.AtCenter
         };
-        MeshOperations.MergeVertices(mesh, verts, mode);
+        var cmd = new MergeCommand(mesh, verts, mode);
+        state.CommandStack.Execute(cmd);
         MarkDirty(state);
         return Ok("merge_vertices", $"Merged {verts.Count} vertices ({mode})");
     }
@@ -276,9 +282,10 @@ public static class RemoteCommandHandler
         if (mesh == null) return Fail("duplicate", "No active mesh");
         var faces = state.SelectionManager.GetSelectedFaces(mesh).ToList();
         if (faces.Count == 0) return Fail("duplicate", "No faces selected");
-        var (newVerts, newFaces) = MeshOperations.DuplicateFaces(mesh, faces);
+        var cmd = new DuplicateCommand(mesh, faces);
+        state.CommandStack.Execute(cmd);
         MarkDirty(state);
-        return Ok("duplicate", $"Duplicated {faces.Count} face(s)", new { newVerts = newVerts.Count, newFaces = newFaces.Count });
+        return Ok("duplicate", $"Duplicated {faces.Count} face(s)", new { newFaceCount = mesh.Faces.Count });
     }
 
     private static void MarkDirty(EditorState state)

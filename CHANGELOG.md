@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Camera details (FOV, near/far clip, position)
   - Object hierarchy (parent/children, local/world transforms)
   - Query params: `?object=name` to filter, `?selection=true` for selection only
+- **Integration test suite** — 49 tests exercising the editor through the debug server command API
+  - Scene management, mode switching, mesh operations, undo/redo, camera, parenting
+  - Mesh operations (extrude, subdivide, delete, flip normals, duplicate, merge) now go through CommandStack for proper undo/redo
 - Inset Face tool (I key in Face edit mode) — creates smaller inner faces connected by side quads
 - Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
 - InsetCommand for full undo/redo support
