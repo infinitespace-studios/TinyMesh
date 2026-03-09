@@ -1,3 +1,4 @@
+using System.Linq;
 using Microsoft.Xna.Framework;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
@@ -384,6 +385,42 @@ public class GltfImportExportTests
 
             Assert.True(merged.Vertices.Count >= singleCubeVertexCount);
             Assert.True(merged.Faces.Count > 0);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ExportScene_WithHierarchy_PreservesParentChild_Glb()
+    {
+        var scene = new TinyMesh.Editor.Scene();
+        var parentObj = scene.AddObject("Parent", PrimitiveFactory.CreateCube());
+        var childObj = scene.AddObject("Child", PrimitiveFactory.CreateCube());
+        parentObj.Position = new Vector3(5, 0, 0);
+        parentObj.UpdateTransformFromComponents();
+        childObj.Position = new Vector3(0, 3, 0);
+        childObj.UpdateTransformFromComponents();
+        scene.SetParent(childObj, parentObj);
+
+        var path = Path.GetTempFileName() + ".glb";
+        try
+        {
+            GltfExporter.ExportScene(path, scene);
+            var result = GltfImporter.ImportWithMaterial(path);
+
+            Assert.Equal(2, result.Objects.Count);
+            var importedParent = result.Objects.First(o => o.Name == "Parent");
+            var importedChild = result.Objects.First(o => o.Name == "Child");
+
+            // Child should reference parent
+            Assert.Null(importedParent.ParentName);
+            Assert.Equal("Parent", importedChild.ParentName);
+
+            // Local transforms should be preserved
+            Assert.Equal(5f, importedParent.Transform.Translation.X, 1);
+            Assert.Equal(3f, importedChild.Transform.Translation.Y, 1);
         }
         finally
         {

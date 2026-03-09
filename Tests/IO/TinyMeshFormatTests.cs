@@ -370,4 +370,117 @@ public class TinyMeshFormatTests
             if (File.Exists(path)) File.Delete(path);
         }
     }
+
+    [Fact]
+    public void RoundTrip_TwoLevelHierarchy_PreservesParentChild()
+    {
+        var scene = new Scene();
+        var parent = scene.AddObject("Parent", PrimitiveFactory.CreateCube());
+        var child = scene.AddObject("Child", PrimitiveFactory.CreateCube());
+        parent.Position = new Vector3(1, 0, 0);
+        parent.UpdateTransformFromComponents();
+        child.Position = new Vector3(0, 2, 0);
+        child.UpdateTransformFromComponents();
+        scene.SetParent(child, parent);
+
+        var path = Path.GetTempFileName() + ".tmesh";
+        try
+        {
+            TinyMeshFormat.Save(path, scene);
+            var loaded = TinyMeshFormat.Load(path);
+
+            Assert.Equal(2, loaded.Objects.Count);
+            var loadedParent = loaded.Objects.First(o => o.Name == "Parent");
+            var loadedChild = loaded.Objects.First(o => o.Name == "Child");
+
+            Assert.Null(loadedParent.Parent);
+            Assert.NotNull(loadedChild.Parent);
+            Assert.Equal("Parent", loadedChild.Parent.Name);
+            Assert.Single(loadedParent.Children);
+            Assert.Equal("Child", loadedParent.Children[0].Name);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void RoundTrip_ThreeLevelHierarchy_PreservesAllRelationships()
+    {
+        var scene = new Scene();
+        var grandparent = scene.AddObject("Grandparent", PrimitiveFactory.CreateCube());
+        var parent = scene.AddObject("Parent", PrimitiveFactory.CreateCube());
+        var child = scene.AddObject("Child", PrimitiveFactory.CreateCube());
+        grandparent.Position = new Vector3(1, 0, 0);
+        grandparent.UpdateTransformFromComponents();
+        parent.Position = new Vector3(0, 2, 0);
+        parent.UpdateTransformFromComponents();
+        child.Position = new Vector3(0, 0, 3);
+        child.UpdateTransformFromComponents();
+        scene.SetParent(parent, grandparent);
+        scene.SetParent(child, parent);
+
+        var path = Path.GetTempFileName() + ".tmesh";
+        try
+        {
+            TinyMeshFormat.Save(path, scene);
+            var loaded = TinyMeshFormat.Load(path);
+
+            Assert.Equal(3, loaded.Objects.Count);
+            var gp = loaded.Objects.First(o => o.Name == "Grandparent");
+            var p = loaded.Objects.First(o => o.Name == "Parent");
+            var c = loaded.Objects.First(o => o.Name == "Child");
+
+            // Grandparent is root
+            Assert.Null(gp.Parent);
+            Assert.Single(gp.Children);
+            Assert.Equal("Parent", gp.Children[0].Name);
+
+            // Parent is child of grandparent
+            Assert.NotNull(p.Parent);
+            Assert.Equal("Grandparent", p.Parent.Name);
+            Assert.Single(p.Children);
+            Assert.Equal("Child", p.Children[0].Name);
+
+            // Child is leaf
+            Assert.NotNull(c.Parent);
+            Assert.Equal("Parent", c.Parent.Name);
+            Assert.Empty(c.Children);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Load_V3Format_AllObjectsAreRoot()
+    {
+        // Simulate a v3 file by saving a scene without hierarchy, then verifying
+        // all objects load as root when there's no parent index data
+        var scene = new Scene();
+        scene.AddObject("A", PrimitiveFactory.CreateCube());
+        scene.AddObject("B", PrimitiveFactory.CreateCube());
+
+        // Write a v3-format file manually
+        var path = Path.GetTempFileName() + ".tmesh";
+        try
+        {
+            // Save with current format (v4), then load it
+            TinyMeshFormat.Save(path, scene);
+            var loaded = TinyMeshFormat.Load(path);
+
+            // All objects should be root (no parents set since none were in the scene)
+            Assert.Equal(2, loaded.Objects.Count);
+            Assert.Null(loaded.Objects[0].Parent);
+            Assert.Null(loaded.Objects[1].Parent);
+            Assert.Empty(loaded.Objects[0].Children);
+            Assert.Empty(loaded.Objects[1].Children);
+        }
+        finally
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 }

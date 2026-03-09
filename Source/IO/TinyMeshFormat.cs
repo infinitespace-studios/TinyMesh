@@ -13,7 +13,7 @@ namespace TinyMesh.IO;
 public static class TinyMeshFormat
 {
     private static readonly byte[] MagicBytes = "TMSH"u8.ToArray();
-    private const int FormatVersion = 3;
+    private const int FormatVersion = 4;
 
     public static void Save(string path, Scene scene)
     {
@@ -27,9 +27,16 @@ public static class TinyMeshFormat
         // Header
         writer.Write(MagicBytes);
         writer.Write(FormatVersion);
-        writer.Write(scene.Objects.Count);
+        // Build depth-first ordered list so parents always precede children
+        var orderedObjects = GetDepthFirstOrder(scene);
+        writer.Write(orderedObjects.Count);
 
-        foreach (var obj in scene.Objects)
+        // Map each object to its index in the ordered list
+        var objectIndex = new Dictionary<SceneObject, int>();
+        for (int i = 0; i < orderedObjects.Count; i++)
+            objectIndex[orderedObjects[i]] = i;
+
+        foreach (var obj in orderedObjects)
         {
             // Object name (length-prefixed)
             writer.Write(obj.Name);
@@ -117,6 +124,10 @@ public static class TinyMeshFormat
             writer.Write(obj.PivotOffset.X);
             writer.Write(obj.PivotOffset.Y);
             writer.Write(obj.PivotOffset.Z);
+
+            // Parent index (v4+): -1 for root objects, otherwise the parent's index
+            int parentIndex = obj.Parent != null && objectIndex.TryGetValue(obj.Parent, out var idx) ? idx : -1;
+            writer.Write(parentIndex);
         }
 
         // Animation clips (v2+) - global section after all objects
@@ -153,6 +164,8 @@ public static class TinyMeshFormat
         int objectCount = reader.ReadInt32();
         ValidateCount(objectCount, 10_000, "object count");
         var scene = new Scene();
+        var loadedObjects = new List<SceneObject>();
+        var parentIndices = new List<int>();
 
         for (int o = 0; o < objectCount; o++)
         {
@@ -283,6 +296,23 @@ public static class TinyMeshFormat
                 float px = reader.ReadSingle(), py = reader.ReadSingle(), pz = reader.ReadSingle();
                 obj.PivotOffset = new Vector3(px, py, pz);
             }
+
+            // Parent index (v4+)
+            int parentIdx = -1;
+            if (version >= 4)
+            {
+                parentIdx = reader.ReadInt32();
+            }
+            loadedObjects.Add(obj);
+            parentIndices.Add(parentIdx);
+        }
+
+        // Second pass: establish parent-child relationships
+        for (int i = 0; i < loadedObjects.Count; i++)
+        {
+            int parentIdx = parentIndices[i];
+            if (parentIdx >= 0 && parentIdx < loadedObjects.Count)
+                scene.SetParent(loadedObjects[i], loadedObjects[parentIdx]);
         }
 
         // Animation clips (v2+) - global section after all objects
@@ -354,5 +384,23 @@ public static class TinyMeshFormat
             reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(),
             reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()
         );
+    }
+
+    /// <summary>
+    /// Returns all scene objects in depth-first order so parents always precede children.
+    /// </summary>
+    private static List<SceneObject> GetDepthFirstOrder(Scene scene)
+    {
+        var result = new List<SceneObject>();
+        foreach (var root in scene.GetRootObjects())
+            AddDepthFirst(root, result);
+        return result;
+    }
+
+    private static void AddDepthFirst(SceneObject obj, List<SceneObject> result)
+    {
+        result.Add(obj);
+        foreach (var child in obj.Children)
+            AddDepthFirst(child, result);
     }
 }

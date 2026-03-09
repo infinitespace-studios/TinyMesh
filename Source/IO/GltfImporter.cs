@@ -15,6 +15,8 @@ public class GltfImportObject
     public HalfEdgeMesh Mesh { get; set; }
     public Matrix Transform { get; set; } = Matrix.Identity;
     public Armature Armature { get; set; }
+    /// <summary>Name of the parent object, or null if this is a root object.</summary>
+    public string ParentName { get; set; }
 }
 
 /// <summary>Result of a glTF/GLB import containing one or more objects and optional texture data.</summary>
@@ -41,15 +43,34 @@ public static class GltfImporter
         if (result.Objects.Count == 1)
             return result.Objects[0].Mesh;
 
+        // Build a name-to-object map for resolving parent references
+        var nameToObj = new Dictionary<string, GltfImportObject>();
+        foreach (var obj in result.Objects)
+            nameToObj[obj.Name] = obj;
+
+        // Compute world transforms by walking parent chains
+        var worldTransforms = new Dictionary<string, Matrix>();
+        Matrix GetWorldTransform(GltfImportObject obj)
+        {
+            if (worldTransforms.TryGetValue(obj.Name, out var cached))
+                return cached;
+            var world = obj.Transform;
+            if (obj.ParentName != null && nameToObj.TryGetValue(obj.ParentName, out var parent))
+                world = obj.Transform * GetWorldTransform(parent);
+            worldTransforms[obj.Name] = world;
+            return world;
+        }
+
         // Merge all objects into a single mesh for backward compat
         var merged = new HalfEdgeMesh();
         foreach (var obj in result.Objects)
         {
+            var worldTransform = GetWorldTransform(obj);
             var vertexMap = new Dictionary<int, Vertex>();
             foreach (var v in obj.Mesh.Vertices)
             {
-                // Apply transform to bake positions into merged mesh
-                var worldPos = Vector3.Transform(v.Position, obj.Transform);
+                // Apply world transform to bake positions into merged mesh
+                var worldPos = Vector3.Transform(v.Position, worldTransform);
                 vertexMap[v.Id] = merged.AddVertex(worldPos);
             }
             foreach (var face in obj.Mesh.Faces)
@@ -194,20 +215,26 @@ public static class GltfImporter
                     armature = ImportSkin(node, mesh, positionToVertex);
                 }
 
-                // Convert node world transform to XNA Matrix
-                var m = node.WorldMatrix;
+                // Convert node local transform to XNA Matrix
+                var m = node.LocalMatrix;
                 var xnaTransform = new Matrix(
                     m.M11, m.M12, m.M13, m.M14,
                     m.M21, m.M22, m.M23, m.M24,
                     m.M31, m.M32, m.M33, m.M34,
                     m.M41, m.M42, m.M43, m.M44);
 
+                // Determine parent name if the visual parent also has a mesh
+                string parentName = null;
+                if (node.VisualParent != null && node.VisualParent.Mesh != null)
+                    parentName = node.VisualParent.Name ?? node.VisualParent.Mesh.Name ?? "object";
+
                 result.Objects.Add(new GltfImportObject
                 {
                     Name = node.Name ?? node.Mesh.Name ?? "object",
                     Mesh = mesh,
                     Transform = xnaTransform,
-                    Armature = armature
+                    Armature = armature,
+                    ParentName = parentName
                 });
             }
         }

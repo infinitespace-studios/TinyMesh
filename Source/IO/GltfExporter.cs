@@ -41,30 +41,65 @@ public static class GltfExporter
         var material = BuildPaletteMaterial(paletteTexture);
         var scene = new SCENE.SceneBuilder();
 
+        // Build node hierarchy: map each SceneObject to a NodeBuilder
+        var objectToNode = new Dictionary<SceneObject, SCENE.NodeBuilder>();
+
+        // Process objects depth-first so parents are created before children
+        foreach (var root in editorScene.GetRootObjects())
+            BuildNodeHierarchy(root, null, objectToNode);
+
         foreach (var obj in editorScene.Objects)
         {
-            // Transform includes pivot offset, scale, rotation, and translation
+            var node = objectToNode[obj];
+
+            // Use local transform since glTF supports hierarchy natively
             var xnaTransform = obj.Transform;
             var transform = new Matrix4x4(
                 xnaTransform.M11, xnaTransform.M12, xnaTransform.M13, xnaTransform.M14,
                 xnaTransform.M21, xnaTransform.M22, xnaTransform.M23, xnaTransform.M24,
                 xnaTransform.M31, xnaTransform.M32, xnaTransform.M33, xnaTransform.M34,
                 xnaTransform.M41, xnaTransform.M42, xnaTransform.M43, xnaTransform.M44);
+            Matrix4x4.Decompose(transform, out var scale, out var rotation, out var translation);
+            node.WithLocalTranslation(translation);
+            node.WithLocalRotation(rotation);
+            node.WithLocalScale(scale);
 
             if (obj.Armature != null && obj.Armature.Bones.Count > 0)
             {
+                // Skinned meshes need a world transform matrix; compute from local * parent chain
+                var xnaWorld = obj.WorldTransform;
+                var worldTransform = new Matrix4x4(
+                    xnaWorld.M11, xnaWorld.M12, xnaWorld.M13, xnaWorld.M14,
+                    xnaWorld.M21, xnaWorld.M22, xnaWorld.M23, xnaWorld.M24,
+                    xnaWorld.M31, xnaWorld.M32, xnaWorld.M33, xnaWorld.M34,
+                    xnaWorld.M41, xnaWorld.M42, xnaWorld.M43, xnaWorld.M44);
                 var jointNodes = BuildJointNodes(obj.Armature);
                 var skinnedMesh = BuildSkinnedGltfMesh(obj.Mesh, obj.Armature, material, obj.Name);
-                scene.AddSkinnedMesh(skinnedMesh, transform, jointNodes);
+                scene.AddSkinnedMesh(skinnedMesh, worldTransform, jointNodes);
             }
             else
             {
                 var gltfMesh = BuildGltfMesh(obj.Mesh, material, obj.Name);
-                scene.AddRigidMesh(gltfMesh, transform);
+                scene.AddRigidMesh(gltfMesh, node);
             }
         }
 
         SaveModel(scene, path);
+    }
+
+    private static void BuildNodeHierarchy(SceneObject obj, SCENE.NodeBuilder parentNode,
+        Dictionary<SceneObject, SCENE.NodeBuilder> objectToNode)
+    {
+        SCENE.NodeBuilder node;
+        if (parentNode == null)
+            node = new SCENE.NodeBuilder(obj.Name);
+        else
+            node = parentNode.CreateNode(obj.Name);
+
+        objectToNode[obj] = node;
+
+        foreach (var child in obj.Children)
+            BuildNodeHierarchy(child, node, objectToNode);
     }
 
     private static MATERIAL.MaterialBuilder BuildPaletteMaterial(Texture2D paletteTexture)
