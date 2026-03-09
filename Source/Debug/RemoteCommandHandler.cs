@@ -87,6 +87,11 @@ public static class RemoteCommandHandler
                 "delete_object" => DeleteObject(state, args),
                 "scene_clear"   => SceneClear(state),
 
+                // --- Transform ---
+                "set_position" => SetPosition(state, args),
+                "set_rotation" => SetRotation(state, args),
+                "set_scale"    => SetScale(state, args),
+
                 // --- Wireframe ---
                 "toggle_wireframe" => ToggleWireframe(state),
 
@@ -392,6 +397,60 @@ public static class RemoteCommandHandler
     {
         state.MeshRenderer.EnableWireframe = !state.MeshRenderer.EnableWireframe;
         return Ok("toggle_wireframe", $"Wireframe: {state.MeshRenderer.EnableWireframe}");
+    }
+
+    #endregion
+
+    #region Transform
+
+    private static SceneObject ResolveObject(EditorState state, Dictionary<string, JsonElement> args, string cmdName)
+    {
+        var name = GetStringArg(args, "name");
+        if (name != null)
+            return state.Scene.Objects.FirstOrDefault(o => o.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return state.Scene.ActiveObject;
+    }
+
+    private static CommandResult SetPosition(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var obj = ResolveObject(state, args, "set_position");
+        if (obj == null) return Fail("set_position", "No object found");
+        float x = GetFloatArg(args, "x", obj.Position.X);
+        float y = GetFloatArg(args, "y", obj.Position.Y);
+        float z = GetFloatArg(args, "z", obj.Position.Z);
+        obj.Position = new Vector3(x, y, z);
+        obj.UpdateTransformFromComponents();
+        MarkDirty(state);
+        return Ok("set_position", $"Position set to ({x:F2},{y:F2},{z:F2})",
+            new { x, y, z });
+    }
+
+    private static CommandResult SetRotation(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var obj = ResolveObject(state, args, "set_rotation");
+        if (obj == null) return Fail("set_rotation", "No object found");
+        float x = GetFloatArg(args, "x", obj.Rotation.X);
+        float y = GetFloatArg(args, "y", obj.Rotation.Y);
+        float z = GetFloatArg(args, "z", obj.Rotation.Z);
+        obj.Rotation = new Vector3(x, y, z);
+        obj.UpdateTransformFromComponents();
+        MarkDirty(state);
+        return Ok("set_rotation", $"Rotation set to ({x:F2},{y:F2},{z:F2})",
+            new { x, y, z });
+    }
+
+    private static CommandResult SetScale(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var obj = ResolveObject(state, args, "set_scale");
+        if (obj == null) return Fail("set_scale", "No object found");
+        float x = GetFloatArg(args, "x", obj.Scale.X);
+        float y = GetFloatArg(args, "y", obj.Scale.Y);
+        float z = GetFloatArg(args, "z", obj.Scale.Z);
+        obj.Scale = new Vector3(x, y, z);
+        obj.UpdateTransformFromComponents();
+        MarkDirty(state);
+        return Ok("set_scale", $"Scale set to ({x:F2},{y:F2},{z:F2})",
+            new { x, y, z });
     }
 
     #endregion
@@ -807,6 +866,9 @@ public static class RemoteCommandHandler
             new { command = "delete_object", description = "Delete active or named object", args = new { name = "string (optional)" } },
             new { command = "scene_clear", description = "Remove all objects from scene" },
             new { command = "toggle_wireframe", description = "Toggle wireframe rendering" },
+            new { command = "set_position", description = "Set object position", args = new { name = "string (optional, defaults to active)", x = "float", y = "float", z = "float" } },
+            new { command = "set_rotation", description = "Set object rotation (degrees)", args = new { name = "string (optional)", x = "float", y = "float", z = "float" } },
+            new { command = "set_scale", description = "Set object scale", args = new { name = "string (optional)", x = "float", y = "float", z = "float" } },
             new { command = "set_parent", description = "Set parent of an object", args = new { child = "string", parent = "string" } },
             new { command = "unparent", description = "Remove parent from object", args = new { name = "string (optional, defaults to active)" } },
             new { command = "move_in_hierarchy", description = "Reorder object among siblings", args = new { name = "string", index = "int" } },

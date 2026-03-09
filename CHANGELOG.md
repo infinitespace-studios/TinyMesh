@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Drag-drop crash in Scene Hierarchy** — null pointer dereference when dragging objects in the tree view (AcceptDragDropPayload returns null during preview frames)
 
 ### Added
+- **Transform commands** for debug server: `set_position`, `set_rotation`, `set_scale` — directly set object transforms by name or active object
 - **Scene Hierarchy / Parenting** — parent meshes to one another for hierarchical scene organization
   - SceneObject now has Parent/Children properties with computed WorldTransform
   - Scene.SetParent(), Unparent(), GetRootObjects(), MoveInHierarchy() with cycle detection
