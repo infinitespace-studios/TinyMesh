@@ -51,9 +51,10 @@ public static class RemoteCommandHandler
                 "mode_face"    => SetEditMode(state, EditMode.Face),
 
                 // --- Selection ---
-                "select_all"   => SelectAll(state),
-                "deselect_all" => DeselectAll(state),
+                "select_all"    => SelectAll(state),
+                "deselect_all"  => DeselectAll(state),
                 "select_object" => SelectObject(state, args),
+                "select_element" => SelectElement(state, args),
 
                 // --- Tools ---
                 "tool_select"  => ActivateTool(state, "Select"),
@@ -195,6 +196,26 @@ public static class RemoteCommandHandler
 
         state.Scene.SelectObject(obj);
         return Ok("select_object", $"Selected '{obj.Name}'");
+    }
+
+    private static CommandResult SelectElement(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        if (state.CurrentMode != EditorMode.Edit)
+            return Fail("select_element", "Must be in Edit mode");
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null)
+            return Fail("select_element", "No active mesh");
+
+        int id = (int)GetFloatArg(args, "id", -1f);
+        if (id < 0) return Fail("select_element", "Missing 'id' arg");
+
+        bool additive = GetStringArg(args, "additive") == "true";
+        if (!additive)
+            state.SelectionManager.DeselectAll();
+
+        state.SelectionManager.Select(id);
+        return Ok("select_element", $"Selected element {id}",
+            new { id, mode = state.CurrentEditMode.ToString() });
     }
 
     #endregion
