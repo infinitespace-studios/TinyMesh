@@ -38,7 +38,8 @@ Authorization: Bearer <TOKEN>
 |--------|------|-------------|
 | `GET` | `/screenshot` | Captures the full frame (3D viewport + ImGui UI) as PNG |
 | `POST` | `/command` | Executes a command. JSON body: `{"command":"...", "args":{...}}` |
-| `GET` | `/status` | Returns full editor state as JSON |
+| `GET` | `/status` | Returns basic editor state as JSON |
+| `GET` | `/status/full` | Returns comprehensive app state (vertices, faces, selection, undo stack) |
 | `GET` | `/commands` | Lists all available commands with descriptions |
 
 ## Taking Screenshots
@@ -145,6 +146,13 @@ On failure:
 | `scene_clear` | — | Remove all objects |
 | `toggle_wireframe` | — | Toggle wireframe rendering |
 
+### Hierarchy
+| Command | Args | Description |
+|---------|------|-------------|
+| `set_parent` | `{"child":"Cube", "parent":"Empty"}` | Set parent of an object (undoable) |
+| `unparent` | `{"name":"Cube"}` (optional) | Remove parent from object (undoable) |
+| `move_in_hierarchy` | `{"name":"Cube", "index":0}` | Reorder object among siblings |
+
 ## Checking Editor Status
 
 ```bash
@@ -186,6 +194,79 @@ Returns:
   "redoCount": 0
 }
 ```
+
+## Detailed Status for Integration Testing
+
+Use `/status/full` for comprehensive app state including per-vertex/face details:
+
+```bash
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:9823/status/full | jq .
+```
+
+### Query Parameters
+| Parameter | Example | Description |
+|-----------|---------|-------------|
+| `object` | `?object=Cube` | Only include details for named object |
+| `selection` | `?selection=true` | Only include selected elements with positions |
+
+### Response Format
+```json
+{
+  "mode": "Edit",
+  "editMode": "Face",
+  "activeTool": "Select",
+  "displayMode": "Solid",
+  "viewport": { "width": 1280, "height": 720 },
+  "camera": {
+    "distance": 10, "yaw": 45, "pitch": 22.5,
+    "target": "0.0000,0.0000,0.0000",
+    "position": "7.0711,3.5355,7.0711",
+    "fov": 60, "nearClip": 0.1, "farClip": 1000,
+    "isOrthographic": false
+  },
+  "scene": {
+    "objectCount": 2,
+    "objects": [
+      {
+        "name": "Cube",
+        "isSelected": true, "isVisible": true, "isActive": true,
+        "parent": null, "children": ["SmallCube"],
+        "localPosition": "0.0000,0.0000,0.0000",
+        "localRotation": "0.0000,0.0000,0.0000",
+        "localScale": "1.0000,1.0000,1.0000",
+        "worldPosition": "0.0000,0.0000,0.0000",
+        "mesh": {
+          "vertexCount": 8, "edgeCount": 12, "faceCount": 6,
+          "vertices": [
+            {"id": 0, "position": "-0.5000,-0.5000,-0.5000", "isSelected": false}
+          ],
+          "faces": [
+            {"id": 0, "vertexCount": 4, "normal": "0.0000,1.0000,0.0000", "isSelected": true}
+          ]
+        },
+        "mirror": { "enabled": false, "axis": "X" },
+        "hasArmature": false
+      }
+    ]
+  },
+  "selection": {
+    "mode": "Face",
+    "selectedVertexIds": [], "selectedEdgeIds": [],
+    "selectedFaceIds": [0, 2, 4],
+    "selectedVertexPositions": [],
+    "selectedFaceNormals": [{"id": 0, "normal": "0.0000,1.0000,0.0000"}]
+  },
+  "undo": { "count": 2, "descriptions": ["Extrude", "Subdivide"] },
+  "redo": { "count": 0, "descriptions": [] },
+  "tools": ["Select", "Move", "Rotate", "Scale", "Extrude", ...],
+  "wireframeEnabled": false
+}
+```
+
+**Notes:**
+- Mesh vertex/face details are only included for the **active object** (to keep response size manageable)
+- Non-active objects include only `vertexCount`, `edgeCount`, `faceCount`
+- Selected element positions are useful for verifying spatial operations in integration tests
 
 ## Injecting Input (Remote Input Mode)
 
@@ -347,6 +428,43 @@ curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"i
 # Return to hardware input and verify
 curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"input_end"}'
 curl -s -H "Authorization: Bearer $TOKEN" $URL/screenshot -o extruded.png
+```
+
+### Build a parent-child hierarchy and verify
+```bash
+# Add two objects
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"add_cube"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"add_sphere"}'
+
+# Parent the sphere under the cube
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"set_parent", "args":{"child":"Sphere", "parent":"Cube"}}'
+
+# Verify hierarchy in status
+curl -s -H "Authorization: Bearer $TOKEN" $URL/status/full | jq '.scene.objects[] | {name, parent, children}'
+
+# Unparent
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command \
+  -d '{"command":"unparent", "args":{"name":"Sphere"}}'
+```
+
+### Integration test pattern: verify mesh operations
+```bash
+# Add cube, enter face edit mode, select all, subdivide
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"add_cube"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"mode_edit"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"mode_face"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"select_all"}'
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"subdivide"}'
+
+# Check face count increased (6 → 24)
+curl -s -H "Authorization: Bearer $TOKEN" $URL/status/full?object=Cube | jq '.scene.objects[0].mesh.faceCount'
+# Expected: 24
+
+# Undo and verify restored
+curl -s -H "Authorization: Bearer $TOKEN" -X POST $URL/command -d '{"command":"undo"}'
+curl -s -H "Authorization: Bearer $TOKEN" $URL/status/full?object=Cube | jq '.scene.objects[0].mesh.faceCount'
+# Expected: 6
 ```
 
 ## Notes
