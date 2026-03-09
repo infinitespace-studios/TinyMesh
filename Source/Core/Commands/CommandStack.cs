@@ -14,6 +14,8 @@ public class CommandStack
     public bool CanRedo => _redoStack.Count > 0;
     public int UndoCount => _undoStack.Count;
     public int RedoCount => _redoStack.Count;
+    public IReadOnlyList<ICommand> UndoStack => _undoStack;
+    public IReadOnlyList<ICommand> RedoStack => _redoStack;
 
     public void Execute(ICommand command)
     {

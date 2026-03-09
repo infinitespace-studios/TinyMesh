@@ -112,6 +112,22 @@ public class DebugServer : IDisposable
                         _commandQueue.Enqueue(new PendingCommand("__status", null, context));
                         break;
 
+                    case "/status/full" when method == "GET":
+                        if (_commandQueue.Count >= 100)
+                        {
+                            SendJsonResponse(context, 429, new { error = "Too many pending commands" });
+                            break;
+                        }
+                        // Parse query params and pass as args
+                        var queryArgs = new Dictionary<string, System.Text.Json.JsonElement>();
+                        var query = context.Request.QueryString;
+                        if (query["object"] != null)
+                            queryArgs["object"] = System.Text.Json.JsonDocument.Parse($"\"{query["object"]}\"").RootElement.Clone();
+                        if (query["selection"] != null)
+                            queryArgs["selection"] = System.Text.Json.JsonDocument.Parse($"\"{query["selection"]}\"").RootElement.Clone();
+                        _commandQueue.Enqueue(new PendingCommand("__status_full", queryArgs.Count > 0 ? queryArgs : null, context));
+                        break;
+
                     case "/commands" when method == "GET":
                         SendCommandList(context);
                         break;
@@ -119,7 +135,7 @@ public class DebugServer : IDisposable
                     default:
                         SendJsonResponse(context, 404, new { error = "Not found", routes = new[]
                         {
-                            "GET /screenshot", "POST /command", "GET /status", "GET /commands"
+                            "GET /screenshot", "POST /command", "GET /status", "GET /status/full", "GET /commands"
                         }});
                         break;
                 }
@@ -185,6 +201,20 @@ public class DebugServer : IDisposable
             if (pending.Command == "__status")
             {
                 var status = RemoteCommandHandler.GetStatus(editorState);
+                SendJsonResponse(pending.Context, 200, status);
+            }
+            else if (pending.Command == "__status_full")
+            {
+                string filterObj = null;
+                bool selOnly = false;
+                if (pending.Args != null)
+                {
+                    if (pending.Args.TryGetValue("object", out var objEl) && objEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                        filterObj = objEl.GetString();
+                    if (pending.Args.TryGetValue("selection", out var selEl) && selEl.ValueKind == System.Text.Json.JsonValueKind.String)
+                        selOnly = selEl.GetString()?.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
+                }
+                var status = RemoteCommandHandler.GetFullStatus(editorState, filterObj, selOnly);
                 SendJsonResponse(pending.Context, 200, status);
             }
             else

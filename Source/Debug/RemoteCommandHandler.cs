@@ -607,6 +607,157 @@ public static class RemoteCommandHandler
         };
     }
 
+    /// <summary>
+    /// Returns comprehensive app state for integration testing and debugging.
+    /// Includes per-vertex/face details for the active object and full selection info.
+    /// </summary>
+    public static object GetFullStatus(EditorState state, string filterObject = null, bool selectionOnly = false)
+    {
+        var activeObj = state.Scene.ActiveObject;
+        var selMgr = state.SelectionManager;
+
+        return new
+        {
+            mode = state.CurrentMode.ToString(),
+            editMode = state.CurrentEditMode.ToString(),
+            activeTool = state.ActiveTool?.Name,
+            displayMode = state.DisplayMode.ToString(),
+            viewport = new
+            {
+                width = 0,
+                height = 0
+            },
+            camera = new
+            {
+                distance = state.Camera.Distance,
+                yaw = MathHelper.ToDegrees(state.Camera.Yaw),
+                pitch = MathHelper.ToDegrees(state.Camera.Pitch),
+                target = FormatVec3(state.Camera.Target),
+                position = FormatVec3(state.Camera.Position),
+                fov = state.Camera.FieldOfView,
+                nearClip = state.Camera.NearPlane,
+                farClip = state.Camera.FarPlane,
+                isOrthographic = state.Camera.IsOrthographic
+            },
+            scene = new
+            {
+                objectCount = state.Scene.ObjectCount,
+                objects = state.Scene.Objects
+                    .Where(o => filterObject == null || o.Name.Equals(filterObject, StringComparison.OrdinalIgnoreCase))
+                    .Select(o => BuildObjectDetail(o, state, selectionOnly))
+                    .ToArray()
+            },
+            selection = BuildSelectionDetail(state, selectionOnly),
+            undo = new
+            {
+                count = state.CommandStack.UndoCount,
+                descriptions = state.CommandStack.UndoStack.Select(c => c.Description).ToArray()
+            },
+            redo = new
+            {
+                count = state.CommandStack.RedoCount,
+                descriptions = state.CommandStack.RedoStack.Select(c => c.Description).ToArray()
+            },
+            tools = state.Tools.Select(t => t.Name).ToArray(),
+            wireframeEnabled = state.MeshRenderer?.EnableWireframe ?? false
+        };
+    }
+
+    private static object BuildObjectDetail(SceneObject o, EditorState state, bool selectionOnly)
+    {
+        var isActive = o == state.Scene.ActiveObject;
+        var mesh = o.Mesh;
+        var selMgr = state.SelectionManager;
+
+        object meshDetail = null;
+        if (mesh != null && isActive && !selectionOnly)
+        {
+            meshDetail = new
+            {
+                vertexCount = mesh.Vertices.Count,
+                edgeCount = mesh.HalfEdges.Count / 2,
+                faceCount = mesh.Faces.Count,
+                vertices = mesh.Vertices.Select(v => new
+                {
+                    id = v.Id,
+                    position = FormatVec3(v.Position),
+                    isSelected = selMgr.SelectedVertexIds.Contains(v.Id)
+                }).ToArray(),
+                faces = mesh.Faces.Select(f => new
+                {
+                    id = f.Id,
+                    vertexCount = f.GetVertices().Count(),
+                    normal = FormatVec3(f.Normal),
+                    isSelected = selMgr.SelectedFaceIds.Contains(f.Id)
+                }).ToArray()
+            };
+        }
+        else if (mesh != null)
+        {
+            meshDetail = new
+            {
+                vertexCount = mesh.Vertices.Count,
+                edgeCount = mesh.HalfEdges.Count / 2,
+                faceCount = mesh.Faces.Count
+            };
+        }
+
+        return new
+        {
+            name = o.Name,
+            isSelected = o.IsSelected,
+            isVisible = o.IsVisible,
+            isActive,
+            parent = o.Parent?.Name,
+            children = o.Children.Select(c => c.Name).ToArray(),
+            localPosition = FormatVec3(o.Position),
+            localRotation = FormatVec3(o.Rotation),
+            localScale = FormatVec3(o.Scale),
+            worldPosition = FormatVec3(o.WorldTransform.Translation),
+            mesh = meshDetail,
+            mirror = new { enabled = o.MirrorEnabled, axis = o.MirrorAxis.ToString() },
+            hasArmature = o.Armature != null
+        };
+    }
+
+    private static object BuildSelectionDetail(EditorState state, bool selectionOnly)
+    {
+        var selMgr = state.SelectionManager;
+        var activeObj = state.Scene.ActiveObject;
+        var mesh = activeObj?.Mesh;
+
+        var selectedVertexPositions = new List<object>();
+        var selectedFaceNormals = new List<object>();
+
+        if (mesh != null)
+        {
+            foreach (var vid in selMgr.SelectedVertexIds)
+            {
+                var v = mesh.Vertices.FirstOrDefault(vx => vx.Id == vid);
+                if (v != null)
+                    selectedVertexPositions.Add(new { id = vid, position = FormatVec3(v.Position) });
+            }
+            foreach (var fid in selMgr.SelectedFaceIds)
+            {
+                var f = mesh.Faces.FirstOrDefault(fx => fx.Id == fid);
+                if (f != null)
+                    selectedFaceNormals.Add(new { id = fid, normal = FormatVec3(f.Normal) });
+            }
+        }
+
+        return new
+        {
+            mode = selMgr.CurrentMode.ToString(),
+            selectedVertexIds = selMgr.SelectedVertexIds.ToArray(),
+            selectedEdgeIds = selMgr.SelectedEdgeIds.ToArray(),
+            selectedFaceIds = selMgr.SelectedFaceIds.ToArray(),
+            selectedVertexPositions = selectedVertexPositions.ToArray(),
+            selectedFaceNormals = selectedFaceNormals.ToArray()
+        };
+    }
+
+    private static string FormatVec3(Vector3 v) => $"{v.X:F4},{v.Y:F4},{v.Z:F4}";
+
     public static object[] GetCommandDescriptions()
     {
         return new object[]

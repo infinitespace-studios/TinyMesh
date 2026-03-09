@@ -16,6 +16,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   - Debug server commands: set_parent, unparent, move_in_hierarchy
   - .tmesh format v4 with parent-child serialization (backward compatible with v1-v3)
   - glTF export/import preserves hierarchy via node tree
+- **Enhanced debug status endpoint** (`/status/full`) for integration testing
+  - Per-vertex positions and per-face normals for the active object
+  - Full selection state with element IDs and positions
+  - Undo/redo stack with command descriptions
+  - Camera details (FOV, near/far clip, position)
+  - Object hierarchy (parent/children, local/world transforms)
+  - Query params: `?object=name` to filter, `?selection=true` for selection only
 - Inset Face tool (I key in Face edit mode) — creates smaller inner faces connected by side quads
 - Interactive mouse-driven inset amount control (drag to adjust, left-click confirms, Escape/right-click cancels)
 - InsetCommand for full undo/redo support
