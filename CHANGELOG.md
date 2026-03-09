@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **Drag-drop crash in Scene Hierarchy** — null pointer dereference when dragging objects in the tree view (AcceptDragDropPayload returns null during preview frames)
+
 ### Added
 - **Scene Hierarchy / Parenting** — parent meshes to one another for hierarchical scene organization
   - SceneObject now has Parent/Children properties with computed WorldTransform

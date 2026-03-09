@@ -31,15 +31,18 @@ public static class SceneHierarchyPanel
         // Drop target on empty area to unparent
         if (ImGui.BeginDragDropTarget())
         {
-            var payload = ImGui.AcceptDragDropPayload("SCENE_OBJ");
-            if (payload.IsDataType("SCENE_OBJ") && _dragSource != null)
+            unsafe
             {
-                if (_dragSource.Parent != null)
+                var payload = ImGui.AcceptDragDropPayload("SCENE_OBJ");
+                if (payload.NativePtr != null && _dragSource != null)
                 {
-                    scene.Unparent(_dragSource);
-                    _treeModified = true;
+                    if (_dragSource.Parent != null)
+                    {
+                        scene.Unparent(_dragSource);
+                        _treeModified = true;
+                    }
+                    _dragSource = null;
                 }
-                _dragSource = null;
             }
             ImGui.EndDragDropTarget();
         }
@@ -108,12 +111,15 @@ public static class SceneHierarchyPanel
         // Drop target — reparent dragged object under this one
         if (ImGui.BeginDragDropTarget())
         {
-            var payload = ImGui.AcceptDragDropPayload("SCENE_OBJ");
-            if (payload.IsDataType("SCENE_OBJ") && _dragSource != null && _dragSource != obj)
+            unsafe
             {
-                scene.SetParent(_dragSource, obj);
-                _treeModified = true;
-                _dragSource = null;
+                var payload = ImGui.AcceptDragDropPayload("SCENE_OBJ");
+                if (payload.NativePtr != null && _dragSource != null && _dragSource != obj)
+                {
+                    scene.SetParent(_dragSource, obj);
+                    _treeModified = true;
+                    _dragSource = null;
+                }
             }
             ImGui.EndDragDropTarget();
         }
