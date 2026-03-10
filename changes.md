@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- **Snap to Grid** — Added a toggleable snap-to-grid system for precise modelling. When enabled, move operations snap vertex positions to grid increments (default 0.25 units), rotations snap to angle steps (default 15°), and scale snaps to size increments (default 0.1). Works across all transform contexts: Edit mode tools (Move/Rotate/Scale), Object mode transforms, and Bone pose transforms. Toggle via Ctrl+Shift+S or the toolbar "Sn" button. Snap settings (enable/disable and increment values) are configurable in the Properties panel. Current snap status is shown in the StatusBar.
 - **Scene hierarchy support in file I/O** — TinyMesh format bumped to v4 with parent-child relationship serialization. Objects are saved depth-first so parents always precede children. GLTF export now builds a proper node tree preserving hierarchy with local transforms. GLTF import reads local transforms and populates `ParentName` on imported objects. Backward compatible: v1-v3 files load with all objects as roots.
 
 ### Performance

@@ -19,8 +19,10 @@ public class ScaleTool : ITool
     private Dictionary<int, Vector3> _originalPositions = new();
     private Vector3 _pivot;
     private Vector3? _axisConstraint;
+    private float _accumulatedScale;
 
     public Action OnMeshModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public void OnActivate() => IsActive = true;
     public void OnDeactivate()
@@ -72,28 +74,37 @@ public class ScaleTool : ITool
         float deltaScale = input.MouseDelta.X * 0.005f;
         if (MathF.Abs(deltaScale) > 0f)
         {
+            _accumulatedScale += deltaScale;
+
+            float appliedScale = _accumulatedScale;
+            if (SnapSettings is { IsEnabled: true })
+                appliedScale = SnapSettings.Snap(_accumulatedScale, SnapSettings.ScaleIncrement);
+
             Vector3 scaleFactor;
             if (_axisConstraint.HasValue)
             {
                 var c = _axisConstraint.Value;
-                // Scale only the axes where constraint is 1; others stay at 1
                 scaleFactor = new Vector3(
-                    1f + deltaScale * c.X,
-                    1f + deltaScale * c.Y,
-                    1f + deltaScale * c.Z);
+                    1f + appliedScale * c.X,
+                    1f + appliedScale * c.Y,
+                    1f + appliedScale * c.Z);
             }
             else
             {
-                scaleFactor = Vector3.One * (1f + deltaScale);
+                scaleFactor = Vector3.One * (1f + appliedScale);
             }
 
+            // Recompute from original positions to avoid drift
             foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
             {
-                var offset = vertex.Position - _pivot;
-                vertex.Position = _pivot + new Vector3(
-                    offset.X * scaleFactor.X,
-                    offset.Y * scaleFactor.Y,
-                    offset.Z * scaleFactor.Z);
+                if (_originalPositions.TryGetValue(vertex.Id, out var origPos))
+                {
+                    var offset = origPos - _pivot;
+                    vertex.Position = _pivot + new Vector3(
+                        offset.X * scaleFactor.X,
+                        offset.Y * scaleFactor.Y,
+                        offset.Z * scaleFactor.Z);
+                }
             }
 
             mesh.RecalculateNormals();
@@ -105,6 +116,7 @@ public class ScaleTool : ITool
     {
         IsTransforming = true;
         _axisConstraint = null;
+        _accumulatedScale = 0f;
         _originalPositions.Clear();
 
         var selectedVerts = SelectionHelper.GetAffectedVertices(selection, mesh);

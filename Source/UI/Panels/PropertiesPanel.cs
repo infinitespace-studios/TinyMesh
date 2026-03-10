@@ -188,6 +188,27 @@ public static class PropertiesPanel
             ImGui.Text(obj.Mesh.EdgeCount.ToString());
         }
 
+        // --- Snap Settings ---
+        if (ImGui.CollapsingHeader("Snap Settings"))
+        {
+            var snap = editorState.SnapSettings;
+            bool snapEnabled = snap.IsEnabled;
+            if (ImGui.Checkbox("Enable Snap (Ctrl+Shift+S)", ref snapEnabled))
+                snap.IsEnabled = snapEnabled;
+
+            float transInc = snap.TranslationIncrement;
+            if (ImGui.DragFloat("Translation", ref transInc, 0.01f, 0.01f, 10f, "%.2f"))
+                snap.TranslationIncrement = transInc;
+
+            float rotInc = snap.RotationIncrementDegrees;
+            if (ImGui.DragFloat("Rotation (°)", ref rotInc, 1f, 1f, 90f, "%.0f"))
+                snap.RotationIncrementDegrees = rotInc;
+
+            float scaleInc = snap.ScaleIncrement;
+            if (ImGui.DragFloat("Scale", ref scaleInc, 0.01f, 0.01f, 1f, "%.2f"))
+                snap.ScaleIncrement = scaleInc;
+        }
+
         // --- Selection Info ---
         if (ImGui.CollapsingHeader("Selection", ImGuiTreeNodeFlags.DefaultOpen))
         {

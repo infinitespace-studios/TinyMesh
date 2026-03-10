@@ -72,6 +72,15 @@ public static class StatusBar
         ImGui.TextColored(Theme.TextSecondary, editorState.ActiveTool?.Name ?? "Select");
         ImGui.SameLine();
 
+        // Snap status
+        ImGui.TextColored(Theme.TextMuted, "|  Snap:");
+        ImGui.SameLine();
+        if (editorState.SnapSettings.IsEnabled)
+            ImGui.TextColored(Theme.AccentPrimary, $"On ({editorState.SnapSettings.TranslationIncrement:G})");
+        else
+            ImGui.TextColored(Theme.TextSecondary, "Off");
+        ImGui.SameLine();
+
         // Mesh stats for active object
         var active = editorState.Scene.ActiveObject;
         if (active?.Mesh != null)

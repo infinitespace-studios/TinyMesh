@@ -22,6 +22,7 @@ public class MoveTool : ITool
 
     // Callback to mark mesh dirty for re-rendering
     public Action OnMeshModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public void OnActivate() => IsActive = true;
     public void OnDeactivate()
@@ -93,6 +94,8 @@ public class MoveTool : ITool
             foreach (var vertex in affectedVertices)
             {
                 vertex.Position += movement;
+                if (SnapSettings is { IsEnabled: true })
+                    vertex.Position = SnapSettings.SnapVector(vertex.Position, SnapSettings.TranslationIncrement);
             }
 
             var affectedFaces = new HashSet<Face>();

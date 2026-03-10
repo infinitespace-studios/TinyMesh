@@ -47,6 +47,13 @@ public static class ToolbarPanel
         ToolButton("Sc", "Scale (S)", activeName == "Scale", () => editorState.ActivateToolByName("Scale"));
 
         ImGui.Spacing();
+        ImGui.TextColored(Theme.TextMuted, "SNAP");
+        ImGui.Separator();
+
+        ToolButton("Sn", "Snap to Grid (Ctrl+Shift+S)", editorState.SnapSettings.IsEnabled,
+            () => editorState.SnapSettings.IsEnabled = !editorState.SnapSettings.IsEnabled);
+
+        ImGui.Spacing();
         ImGui.TextColored(Theme.TextMuted, "EDIT");
         ImGui.Separator();
 

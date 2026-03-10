@@ -73,6 +73,8 @@ public class EditorState : IDisposable
         CurrentMode = EditorMode.Edit;
     }
 
+    public SnapSettings SnapSettings { get; private set; }
+
     public Camera Camera { get; private set; }
     public InputManager InputManager { get; private set; }
     public GridRenderer GridRenderer { get; private set; }
@@ -162,6 +164,7 @@ public class EditorState : IDisposable
 #if DEBUG
         _originalInputManager = InputManager;
 #endif
+        SnapSettings = new SnapSettings();
         Camera = new Camera(aspect);
         GridRenderer = new GridRenderer(gd, game.Content);
         ViewportPanel = new ViewportPanel(gd);
@@ -203,14 +206,18 @@ public class EditorState : IDisposable
                 MeshRenderer.MarkDirty(Scene.ActiveObject);
         };
         _moveTool.OnMeshModified = markDirty;
+        _moveTool.SnapSettings = SnapSettings;
         _rotateTool.OnMeshModified = markDirty;
+        _rotateTool.SnapSettings = SnapSettings;
         _scaleTool.OnMeshModified = markDirty;
+        _scaleTool.SnapSettings = SnapSettings;
         _extrudeTool.OnMeshModified = markDirty;
         _loopCutTool.OnMeshModified = markDirty;
         _slideTool.OnMeshModified = markDirty;
         _bevelTool.OnMeshModified = markDirty;
         _insetTool.OnMeshModified = markDirty;
         _boneSelectTool.OnPoseModified = markDirty;
+        _boneSelectTool.SnapSettings = SnapSettings;
         _boneEditTool.OnArmatureModified = markDirty;
 
         Tools.AddRange(new ITool[] { _selectTool, _moveTool, _rotateTool, _scaleTool, _extrudeTool, _loopCutTool, _slideTool, _bevelTool, _insetTool, _boxSelectTool, _circleSelectTool });
@@ -336,6 +343,12 @@ public class EditorState : IDisposable
                     _ => MeshDisplayMode.Solid
                 };
             }
+
+            // Ctrl+Shift+S: toggle snap to grid
+            if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.S))
+            {
+                SnapSettings.IsEnabled = !SnapSettings.IsEnabled;
+            }
         }
 
         // Auto-switch display mode on editor mode transitions
@@ -459,13 +472,15 @@ public class EditorState : IDisposable
                     Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
                     if (_objectAxisConstraint.HasValue)
                         movement = ApplyAxisConstraint(movement, _objectAxisConstraint.Value);
-                    active.Position = _objectMoveStart + movement;
+                    var newPos = _objectMoveStart + movement;
+                    if (SnapSettings.IsEnabled)
+                        newPos = SnapSettings.SnapVector(newPos, SnapSettings.TranslationIncrement);
+                    active.Position = newPos;
                     break;
                 }
                 case ObjectTransformMode.Rotate:
                 {
                     float sensitivity = 0.3f;
-                    // All three axes driven by mouse; constraint masks out unwanted axes
                     var rotation = new Vector3(
                         -mouseDelta.Y * sensitivity,
                         mouseDelta.X * sensitivity,
@@ -473,14 +488,19 @@ public class EditorState : IDisposable
                     if (_objectAxisConstraint.HasValue)
                         rotation = ApplyAxisConstraint(rotation, _objectAxisConstraint.Value);
                     else
-                        rotation = new Vector3(rotation.X, rotation.Y, 0f); // no Z roll when unconstrained
-                    active.Rotation = _objectRotateStart + rotation;
+                        rotation = new Vector3(rotation.X, rotation.Y, 0f);
+                    var newRot = _objectRotateStart + rotation;
+                    if (SnapSettings.IsEnabled)
+                        newRot = SnapSettings.SnapVector(newRot, SnapSettings.RotationIncrementDegrees);
+                    active.Rotation = newRot;
                     break;
                 }
                 case ObjectTransformMode.Scale:
                 {
                     float scaleDelta = mouseDelta.X * 0.005f;
                     float factor = MathF.Max(0.01f, 1f + scaleDelta);
+                    if (SnapSettings.IsEnabled)
+                        factor = MathF.Max(0.01f, SnapSettings.Snap(factor, SnapSettings.ScaleIncrement));
                     if (_objectAxisConstraint.HasValue)
                     {
                         var c = _objectAxisConstraint.Value;

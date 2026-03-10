@@ -44,6 +44,7 @@ public class BoneSelectTool : ITool
     /// recompute pose matrices and mark the mesh dirty.
     /// </summary>
     public Action OnPoseModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public void SetViewport(Viewport viewport) => _viewport = viewport;
     public void OnActivate() => IsActive = true;
@@ -226,11 +227,14 @@ public class BoneSelectTool : ITool
         }
 
         bone.PoseTranslation = _startTranslation + movement;
+        if (SnapSettings is { IsEnabled: true })
+            bone.PoseTranslation = SnapSettings.SnapVector(bone.PoseTranslation, SnapSettings.TranslationIncrement);
     }
 
     private void ApplyRotate(Camera camera, Bone bone, Vector2 mouseDelta)
     {
         float sensitivity = 0.005f;
+        float snapIncRad = SnapSettings is { IsEnabled: true } ? SnapSettings.RotationIncrementRadians : 0f;
 
         if (_axisConstraint.HasValue)
         {
@@ -238,22 +242,27 @@ public class BoneSelectTool : ITool
             // Single axis constraint: the axis component that is 1
             if (c == Vector3.UnitX)
             {
-                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, mouseDelta.X * sensitivity);
+                float angle = mouseDelta.X * sensitivity;
+                if (snapIncRad > 0f) angle = SnapSettings.Snap(angle, snapIncRad);
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
                 bone.PoseRotation = rot * _startRotation;
             }
             else if (c == Vector3.UnitY)
             {
-                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, mouseDelta.X * sensitivity);
+                float angle = mouseDelta.X * sensitivity;
+                if (snapIncRad > 0f) angle = SnapSettings.Snap(angle, snapIncRad);
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle);
                 bone.PoseRotation = rot * _startRotation;
             }
             else if (c == Vector3.UnitZ)
             {
-                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, mouseDelta.X * sensitivity);
+                float angle = mouseDelta.X * sensitivity;
+                if (snapIncRad > 0f) angle = SnapSettings.Snap(angle, snapIncRad);
+                var rot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, angle);
                 bone.PoseRotation = rot * _startRotation;
             }
             else
             {
-                // Plane constraint — use camera-relative two-axis rotation on the unconstrained axes
                 ApplyFreeCameraRotation(camera, bone, mouseDelta, sensitivity);
             }
         }
@@ -265,10 +274,18 @@ public class BoneSelectTool : ITool
 
     private void ApplyFreeCameraRotation(Camera camera, Bone bone, Vector2 mouseDelta, float sensitivity)
     {
-        var rotY = Quaternion.CreateFromAxisAngle(Vector3.Up, mouseDelta.X * sensitivity);
+        float angleY = mouseDelta.X * sensitivity;
+        float angleX = mouseDelta.Y * sensitivity;
+        if (SnapSettings is { IsEnabled: true })
+        {
+            float snapInc = SnapSettings.RotationIncrementRadians;
+            angleY = SnapSettings.Snap(angleY, snapInc);
+            angleX = SnapSettings.Snap(angleX, snapInc);
+        }
+        var rotY = Quaternion.CreateFromAxisAngle(Vector3.Up, angleY);
         var forward = Vector3.Normalize(camera.Target - camera.Position);
         var right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
-        var rotX = Quaternion.CreateFromAxisAngle(right, mouseDelta.Y * sensitivity);
+        var rotX = Quaternion.CreateFromAxisAngle(right, angleX);
         bone.PoseRotation = rotX * rotY * _startRotation;
     }
 
@@ -276,6 +293,8 @@ public class BoneSelectTool : ITool
     {
         float sensitivity = 0.005f;
         float scaleDelta = mouseDelta.X * sensitivity;
+        if (SnapSettings is { IsEnabled: true })
+            scaleDelta = SnapSettings.Snap(scaleDelta, SnapSettings.ScaleIncrement);
 
         if (_axisConstraint.HasValue)
         {

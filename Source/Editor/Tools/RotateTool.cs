@@ -22,6 +22,7 @@ public class RotateTool : ITool
     private float _accumulatedAngle;
 
     public Action OnMeshModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public void OnActivate() => IsActive = true;
     public void OnDeactivate()
@@ -74,6 +75,11 @@ public class RotateTool : ITool
         if (MathF.Abs(deltaAngle) > 0f)
         {
             _accumulatedAngle += deltaAngle;
+
+            float appliedAngle = _accumulatedAngle;
+            if (SnapSettings is { IsEnabled: true })
+                appliedAngle = SnapSettings.Snap(_accumulatedAngle, SnapSettings.RotationIncrementRadians);
+
             // Single axis (1,0,0) rotates around that axis; plane/no constraint uses camera view axis
             Vector3 axis;
             if (_axisConstraint.HasValue && (_axisConstraint.Value == Vector3.UnitX ||
@@ -81,12 +87,16 @@ public class RotateTool : ITool
                 axis = _axisConstraint.Value;
             else
                 axis = Vector3.Normalize(camera.Position - camera.Target);
-            var rotation = Matrix.CreateFromAxisAngle(axis, deltaAngle);
+            var rotation = Matrix.CreateFromAxisAngle(axis, appliedAngle);
 
+            // Recompute from original positions to avoid drift
             foreach (var vertex in SelectionHelper.GetAffectedVertices(selection, mesh))
             {
-                var offset = vertex.Position - _pivot;
-                vertex.Position = _pivot + Vector3.Transform(offset, rotation);
+                if (_originalPositions.TryGetValue(vertex.Id, out var origPos))
+                {
+                    var offset = origPos - _pivot;
+                    vertex.Position = _pivot + Vector3.Transform(offset, rotation);
+                }
             }
 
             mesh.RecalculateNormals();
