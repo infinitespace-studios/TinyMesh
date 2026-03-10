@@ -28,6 +28,7 @@ public class ExtrudeTool : ITool
     private Vector3? _axisConstraint;
 
     public Action OnMeshModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public ExtrudeTool(CommandStack commandStack)
     {
@@ -128,6 +129,8 @@ public class ExtrudeTool : ITool
             foreach (var v in _extrudedVertices)
             {
                 v.Position += movement;
+                if (SnapSettings is { IsEnabled: true })
+                    v.Position = SnapSettings.SnapVector(v.Position, SnapSettings.TranslationIncrement);
             }
 
             var affectedFaces = new HashSet<Face>();

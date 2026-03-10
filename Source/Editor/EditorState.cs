@@ -212,10 +212,12 @@ public class EditorState : IDisposable
         _scaleTool.OnMeshModified = markDirty;
         _scaleTool.SnapSettings = SnapSettings;
         _extrudeTool.OnMeshModified = markDirty;
+        _extrudeTool.SnapSettings = SnapSettings;
         _loopCutTool.OnMeshModified = markDirty;
         _slideTool.OnMeshModified = markDirty;
         _bevelTool.OnMeshModified = markDirty;
         _insetTool.OnMeshModified = markDirty;
+        _insetTool.SnapSettings = SnapSettings;
         _boneSelectTool.OnPoseModified = markDirty;
         _boneSelectTool.SnapSettings = SnapSettings;
         _boneEditTool.OnArmatureModified = markDirty;

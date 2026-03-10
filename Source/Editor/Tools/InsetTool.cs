@@ -23,6 +23,7 @@ public class InsetTool : ITool
     private float _insetAmount;
 
     public Action OnMeshModified { get; set; }
+    public SnapSettings SnapSettings { get; set; }
 
     public InsetTool(CommandStack commandStack)
     {
@@ -81,10 +82,15 @@ public class InsetTool : ITool
             _insetAmount += mouseDelta.Y * sensitivity;
             _insetAmount = MathHelper.Clamp(_insetAmount, 0f, 0.95f);
 
+            float appliedAmount = _insetAmount;
+            if (SnapSettings is { IsEnabled: true })
+                appliedAmount = MathHelper.Clamp(
+                    SnapSettings.Snap(_insetAmount, SnapSettings.ScaleIncrement), 0f, 0.95f);
+
             // Move inner vertices toward centroid based on inset amount
             foreach (var (vertex, info) in _innerVertexInfo)
             {
-                vertex.Position = Vector3.Lerp(info.OriginalPosition, info.Centroid, _insetAmount);
+                vertex.Position = Vector3.Lerp(info.OriginalPosition, info.Centroid, appliedAmount);
             }
 
             var affectedFaces = new HashSet<Face>();
