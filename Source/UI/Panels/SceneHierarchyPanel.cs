@@ -19,6 +19,20 @@ public static class SceneHierarchyPanel
     public static void Render(Scene scene)
     {
         ImGui.Begin("Scene Hierarchy");
+        RenderContent(scene);
+        ImGui.End();
+    }
+
+    public static void RenderInline(Scene scene)
+    {
+        if (ImGui.CollapsingHeader("Scene", ImGuiTreeNodeFlags.DefaultOpen))
+        {
+            RenderContent(scene);
+        }
+    }
+
+    private static void RenderContent(Scene scene)
+    {
         _treeModified = false;
 
         // Render only root objects; children are rendered recursively
@@ -46,8 +60,6 @@ public static class SceneHierarchyPanel
             }
             ImGui.EndDragDropTarget();
         }
-
-        ImGui.End();
     }
 
     private static void RenderObjectNode(Scene scene, SceneObject obj)

@@ -33,12 +33,24 @@ public static class PropertiesPanel
     {
         ImGui.SetNextWindowSizeConstraints(new Vector2(280, 100), new Vector2(400, float.MaxValue));
         ImGui.Begin("Properties");
+        RenderContent(editorState);
+        ImGui.End();
+    }
 
+    public static void RenderInline(EditorState editorState)
+    {
+        if (ImGui.CollapsingHeader("Properties", ImGuiTreeNodeFlags.DefaultOpen))
+        {
+            RenderContent(editorState);
+        }
+    }
+
+    private static void RenderContent(EditorState editorState)
+    {
         var obj = editorState.Scene.ActiveObject;
         if (obj == null)
         {
             ImGui.TextColored(Theme.TextMuted, "No object selected");
-            ImGui.End();
             return;
         }
 
@@ -354,8 +366,6 @@ public static class PropertiesPanel
                 }
             }
         }
-
-        ImGui.End();
     }
 
     private static void RenderBoneTree(Bone bone, EditorState editorState)

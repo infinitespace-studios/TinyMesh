@@ -39,11 +39,23 @@ public class PalettePanel
     public void Render(PaletteManager palette, ImGuiRenderer imGuiRenderer)
     {
         ImGui.Begin("Palette");
+        RenderContent(palette, imGuiRenderer);
+        ImGui.End();
+    }
 
+    public void RenderInline(PaletteManager palette, ImGuiRenderer imGuiRenderer)
+    {
+        if (ImGui.CollapsingHeader("Palette"))
+        {
+            RenderContent(palette, imGuiRenderer);
+        }
+    }
+
+    private void RenderContent(PaletteManager palette, ImGuiRenderer imGuiRenderer)
+    {
         if (palette?.PaletteTexture == null)
         {
             ImGui.Text("No palette loaded.");
-            ImGui.End();
             return;
         }
 
@@ -155,8 +167,6 @@ public class PalettePanel
         {
             OnLoadPaletteRequested?.Invoke();
         }
-
-        ImGui.End();
     }
 
     /// <summary>Reset texture binding (call when palette texture changes).</summary>

@@ -47,31 +47,12 @@ public static class ToolbarPanel
         ToolButton("Sc", "Scale (S)", activeName == "Scale", () => editorState.ActivateToolByName("Scale"));
 
         ImGui.Spacing();
-        ImGui.TextColored(Theme.TextMuted, "SNAP");
-        ImGui.Separator();
-
-        ToolButton("Sn", "Snap to Grid (Ctrl+Shift+S)", editorState.SnapSettings.IsEnabled,
-            () => editorState.SnapSettings.IsEnabled = !editorState.SnapSettings.IsEnabled);
-
-        ImGui.Spacing();
         ImGui.TextColored(Theme.TextMuted, "EDIT");
         ImGui.Separator();
 
         // Mesh operations
         ToolButton("Ex", "Extrude (E)", activeName == "Extrude", () => editorState.ActivateToolByName("Extrude"));
         ToolButton("LC", "Loop Cut", activeName == "Loop Cut", () => editorState.ActivateToolByName("Loop Cut"));
-
-        ImGui.Spacing();
-        ImGui.TextColored(Theme.TextMuted, "ADD");
-        ImGui.Separator();
-
-        // Primitive creation
-        PrimitiveButton("Cu", "Cube", editorState);
-        PrimitiveButton("Sp", "Sphere", editorState);
-        PrimitiveButton("Cy", "Cylinder", editorState);
-        PrimitiveButton("Pl", "Plane", editorState);
-        PrimitiveButton("Co", "Cone", editorState);
-        PrimitiveButton("To", "Torus", editorState);
 
         ImGui.End();
     }
@@ -90,29 +71,5 @@ public static class ToolbarPanel
 
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(tooltip);
-    }
-
-    private static void PrimitiveButton(string label, string primitiveName, EditorState editorState)
-    {
-        ImGui.PushStyleColor(ImGuiCol.Button, Theme.BgElevated);
-        if (ImGui.Button(label, ButtonSize))
-        {
-            var mesh = primitiveName switch
-            {
-                "Cube" => Core.Primitives.PrimitiveFactory.CreateCube(),
-                "Sphere" => Core.Primitives.PrimitiveFactory.CreateUVSphere(),
-                "Cylinder" => Core.Primitives.PrimitiveFactory.CreateCylinder(),
-                "Plane" => Core.Primitives.PrimitiveFactory.CreatePlane(),
-                "Cone" => Core.Primitives.PrimitiveFactory.CreateCone(),
-                "Torus" => Core.Primitives.PrimitiveFactory.CreateTorus(),
-                _ => null
-            };
-            if (mesh != null)
-                editorState.Scene.AddObject(primitiveName, mesh);
-        }
-        ImGui.PopStyleColor();
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip($"Add {primitiveName}");
     }
 }

@@ -20,13 +20,27 @@ public static class WeightPaintPanel
         if (editorState.CurrentMode != EditorMode.WeightPaint) return;
 
         ImGui.Begin("Weight Paint");
+        RenderContent(editorState, brushTool);
+        ImGui.End();
+    }
 
+    public static void RenderInline(EditorState editorState, WeightBrushTool brushTool)
+    {
+        if (editorState.CurrentMode != EditorMode.WeightPaint) return;
+
+        if (ImGui.CollapsingHeader("Weight Paint", ImGuiTreeNodeFlags.DefaultOpen))
+        {
+            RenderContent(editorState, brushTool);
+        }
+    }
+
+    private static void RenderContent(EditorState editorState, WeightBrushTool brushTool)
+    {
         var active = editorState.Scene.ActiveObject;
         if (active?.Armature == null)
         {
             ImGui.TextColored(Theme.TextMuted, "No armature on selected object.");
             ImGui.TextWrapped("Select an object with an armature and enter Weight Paint mode.");
-            ImGui.End();
             return;
         }
 
@@ -146,7 +160,5 @@ public static class WeightPaintPanel
 
         if (ImGui.Button("Exit Weight Paint"))
             editorState.CurrentMode = EditorMode.Object;
-
-        ImGui.End();
     }
 }

@@ -66,12 +66,10 @@ public static class DockLayout
 
         RenderMainMenuBar(editorState);
         ToolbarPanel.Render(editorState);
-        PropertiesPanel.Render(editorState);
-        SceneHierarchyPanel.Render(editorState.Scene);
 
+        // Wire load palette callback (lazy, once)
         if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
         {
-            // Wire load palette callback to use file dialog
             editorState.PalettePanel.OnLoadPaletteRequested ??= () =>
             {
                 _fileDialog.OpenDialog(FileDialog.DialogMode.Open, "Load Palette",
@@ -90,12 +88,10 @@ public static class DockLayout
                         }
                     });
             };
-            editorState.PalettePanel.Render(editorState.PaletteManager, imGuiRenderer);
         }
-        else
-            RenderPalette();
 
-        WeightPaintPanel.Render(editorState, editorState.WeightBrushTool);
+        SidebarPanel.Render(editorState, imGuiRenderer);
+
         TimelinePanel.Render(editorState);
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
@@ -430,10 +426,10 @@ public static class DockLayout
 
         if (ImGui.BeginMenu("View"))
         {
-            ImGui.MenuItem("Toggle Viewport");
-            ImGui.MenuItem("Toggle Properties");
-            ImGui.MenuItem("Toggle Hierarchy");
-            ImGui.MenuItem("Toggle Palette");
+            if (ImGui.MenuItem("Toggle Sidebar", "Ctrl+T", editorState.SidebarVisible))
+            {
+                editorState.SidebarVisible = !editorState.SidebarVisible;
+            }
             ImGui.Separator();
             if (ImGui.MenuItem("Reset Layout"))
             {
@@ -450,13 +446,6 @@ public static class DockLayout
         }
 
         ImGui.EndMainMenuBar();
-    }
-
-    private static void RenderPalette()
-    {
-        ImGui.Begin("Palette");
-        ImGui.Text("Color Palette");
-        ImGui.End();
     }
 
     private static void RenderViewportContextMenu(EditorState editorState)

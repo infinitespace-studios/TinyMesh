@@ -74,6 +74,7 @@ public class EditorState : IDisposable
     }
 
     public SnapSettings SnapSettings { get; private set; }
+    public bool SidebarVisible { get; set; } = true;
 
     public Camera Camera { get; private set; }
     public InputManager InputManager { get; private set; }
@@ -350,6 +351,12 @@ public class EditorState : IDisposable
             if (ctrlHeld && shiftHeld && InputManager.IsKeyPressed(Keys.S))
             {
                 SnapSettings.IsEnabled = !SnapSettings.IsEnabled;
+            }
+
+            // Ctrl+T: toggle sidebar
+            if (ctrlHeld && !shiftHeld && InputManager.IsKeyPressed(Keys.T))
+            {
+                SidebarVisible = !SidebarVisible;
             }
         }
 
