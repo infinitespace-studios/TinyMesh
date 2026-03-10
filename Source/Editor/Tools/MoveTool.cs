@@ -19,6 +19,7 @@ public class MoveTool : ITool
     private Dictionary<int, Vector3> _originalPositions = new();
     private Vector3? _axisConstraint;
     private Vector2 _startMousePos;
+    private Vector3 _accumulatedMovement;
 
     // Callback to mark mesh dirty for re-rendering
     public Action OnMeshModified { get; set; }
@@ -82,8 +83,10 @@ public class MoveTool : ITool
             Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
             Vector3 up = Vector3.Cross(right, forward);
 
-            Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            Vector3 frameDelta = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            _accumulatedMovement += frameDelta;
 
+            Vector3 movement = _accumulatedMovement;
             if (_axisConstraint.HasValue)
             {
                 var c = _axisConstraint.Value;
@@ -93,9 +96,13 @@ public class MoveTool : ITool
             var affectedVertices = SelectionHelper.GetAffectedVertices(selection, mesh);
             foreach (var vertex in affectedVertices)
             {
-                vertex.Position += movement;
-                if (SnapSettings is { IsEnabled: true })
-                    vertex.Position = SnapSettings.SnapVector(vertex.Position, SnapSettings.TranslationIncrement);
+                if (_originalPositions.TryGetValue(vertex.Id, out var origPos))
+                {
+                    var newPos = origPos + movement;
+                    if (SnapSettings is { IsEnabled: true })
+                        newPos = SnapSettings.SnapVector(newPos, SnapSettings.TranslationIncrement);
+                    vertex.Position = newPos;
+                }
             }
 
             var affectedFaces = new HashSet<Face>();
@@ -116,6 +123,7 @@ public class MoveTool : ITool
         IsTransforming = true;
         _startMousePos = mousePos;
         _axisConstraint = null;
+        _accumulatedMovement = Vector3.Zero;
         _originalPositions.Clear();
 
         foreach (var v in SelectionHelper.GetAffectedVertices(selection, mesh))

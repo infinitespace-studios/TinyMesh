@@ -21,11 +21,13 @@ public class ExtrudeTool : ITool
     public bool IsNormalConstrained { get; private set; }
 
     private List<Vertex> _extrudedVertices = new();
+    private Dictionary<int, Vector3> _extrudedOriginalPositions = new();
     private Vector3 _extrudeNormal;
     private float _extrudeDistance;
     private CommandStack _commandStack;
     private bool _commandPushed;
     private Vector3? _axisConstraint;
+    private Vector3 _accumulatedMovement;
 
     public Action OnMeshModified { get; set; }
     public SnapSettings SnapSettings { get; set; }
@@ -112,11 +114,13 @@ public class ExtrudeTool : ITool
             Vector3 forward = Vector3.Normalize(camera.Target - camera.Position);
             Vector3 right = Vector3.Normalize(Vector3.Cross(forward, Vector3.Up));
             Vector3 up = Vector3.Cross(right, forward);
-            Vector3 movement = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            Vector3 frameDelta = right * mouseDelta.X * sensitivity + up * -mouseDelta.Y * sensitivity;
+            _accumulatedMovement += frameDelta;
 
+            Vector3 movement = _accumulatedMovement;
             if (IsNormalConstrained)
             {
-                // Project camera-relative movement onto face normal
+                // Project accumulated movement onto face normal
                 float dot = Vector3.Dot(movement, _extrudeNormal);
                 movement = _extrudeNormal * dot;
             }
@@ -128,9 +132,13 @@ public class ExtrudeTool : ITool
 
             foreach (var v in _extrudedVertices)
             {
-                v.Position += movement;
-                if (SnapSettings is { IsEnabled: true })
-                    v.Position = SnapSettings.SnapVector(v.Position, SnapSettings.TranslationIncrement);
+                if (_extrudedOriginalPositions.TryGetValue(v.Id, out var origPos))
+                {
+                    var newPos = origPos + movement;
+                    if (SnapSettings is { IsEnabled: true })
+                        newPos = SnapSettings.SnapVector(newPos, SnapSettings.TranslationIncrement);
+                    v.Position = newPos;
+                }
             }
 
             var affectedFaces = new HashSet<Face>();
@@ -170,14 +178,19 @@ public class ExtrudeTool : ITool
 
         // Collect newly created vertex references directly (those not in the pre-extrude set)
         _extrudedVertices.Clear();
+        _extrudedOriginalPositions.Clear();
         foreach (var v in mesh.Vertices)
         {
             if (!existingIds.Contains(v.Id))
+            {
                 _extrudedVertices.Add(v);
+                _extrudedOriginalPositions[v.Id] = v.Position;
+            }
         }
 
         _extrudeDistance = 0f;
         _axisConstraint = null;
+        _accumulatedMovement = Vector3.Zero;
         IsTransforming = true;
 
         mesh.RecalculateNormals();
