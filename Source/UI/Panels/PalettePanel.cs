@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using MonoGame.ImGuiNet;
@@ -24,6 +25,9 @@ public class PalettePanel
 
     /// <summary>Status message shown after apply attempts.</summary>
     public string StatusMessage { get; set; }
+
+    /// <summary>UV coordinates of selected faces to highlight on the palette image.</summary>
+    public List<Vector2> HighlightedUVs { get; set; }
 
     private IntPtr _paletteTextureId;
     private bool _textureBound;
@@ -130,6 +134,27 @@ public class PalettePanel
             SelectedColor = palette.GetColor(cellX, cellY);
             SelectedPaletteUV = palette.GetUV(cellX, cellY);
             HasSelection = true;
+        }
+
+        // Draw UV markers for selected faces
+        if (HighlightedUVs != null && HighlightedUVs.Count > 0)
+        {
+            var drawList = ImGui.GetWindowDrawList();
+            const float halfSize = 3f;
+            uint outlineColor = ImGui.GetColorU32(new Vector4(0, 0, 0, 1));
+            uint fillColor = ImGui.GetColorU32(new Vector4(1, 1, 1, 1));
+
+            foreach (var uv in HighlightedUVs)
+            {
+                var center = new Vector2(
+                    cursorPos.X + uv.X * imageSize.X,
+                    cursorPos.Y + uv.Y * imageSize.Y);
+                var min = new Vector2(center.X - halfSize, center.Y - halfSize);
+                var max = new Vector2(center.X + halfSize, center.Y + halfSize);
+
+                drawList.AddRectFilled(min, max, fillColor);
+                drawList.AddRect(min, max, outlineColor, 0f, ImDrawFlags.None, 2f);
+            }
         }
 
         ImGui.EndChild();

@@ -27,6 +27,8 @@ public class Game1 : Game
         Content.RootDirectory = "Content";
         IsMouseVisible = true;
         Window.Title = "TinyMesh";
+        this.IsFixedTimeStep = true;
+        this.TargetElapsedTime = TimeSpan.FromSeconds(1 / 30.0);    
         Window.AllowUserResizing = true;
     }
 

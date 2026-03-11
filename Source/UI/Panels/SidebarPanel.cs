@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 using MonoGame.ImGuiNet;
 using TinyMesh.Editor;
+using TinyMesh.Editor.Selection;
 
 namespace TinyMesh.UI.Panels;
 
@@ -58,7 +60,12 @@ public static class SidebarPanel
         ImGui.Spacing();
 
         if (imGuiRenderer != null && editorState.PalettePanel != null && editorState.PaletteManager != null)
+        {
+            // Gather selected face UVs for palette highlighting
+            var highlightUVs = GatherSelectedFaceUVs(editorState);
+            editorState.PalettePanel.HighlightedUVs = highlightUVs;
             editorState.PalettePanel.RenderInline(editorState.PaletteManager, imGuiRenderer);
+        }
         ImGui.Spacing();
 
         WeightPaintPanel.RenderInline(editorState, editorState.WeightBrushTool);
@@ -100,5 +107,24 @@ public static class SidebarPanel
         ImGui.End();
         ImGui.PopStyleColor();
         ImGui.PopStyleVar(2);
+    }
+
+    private static List<Vector2> GatherSelectedFaceUVs(EditorState editorState)
+    {
+        if (editorState.CurrentMode != EditorMode.Edit
+            || editorState.CurrentEditMode != EditMode.Face
+            || !editorState.SelectionManager.HasSelection)
+            return null;
+
+        var mesh = editorState.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return null;
+
+        var uvs = new List<Vector2>();
+        foreach (var face in editorState.SelectionManager.GetSelectedFaces(mesh))
+        {
+            var uv = mesh.GetFacePaletteUV(face);
+            uvs.Add(new Vector2(uv.X, uv.Y));
+        }
+        return uvs.Count > 0 ? uvs : null;
     }
 }
