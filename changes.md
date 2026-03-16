@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Improvements
+- **Click-to-apply palette colors** — Clicking a color on the palette texture now immediately applies it to the selection, removing the extra "Apply to Selection" button step. Much more intuitive workflow for painting faces.
+
 ### Features
 - **Snap to Grid** — Added a toggleable snap-to-grid system for precise modelling. When enabled, move operations snap vertex positions to grid increments (default 0.25 units), rotations snap to angle steps (default 15°), and scale snaps to size increments (default 0.1). Works across all transform contexts: Edit mode tools (Move/Rotate/Scale/Extrude/Inset), Object mode transforms, and Bone pose transforms. Toggle via Ctrl+Shift+S or the toolbar "Sn" button. Snap settings (enable/disable and increment values) are configurable in the Properties panel. Current snap status is shown in the StatusBar. All transform tools accumulate movement from the drag start and recompute from original positions, ensuring smooth snapping without excessive mouse movement.
 - **Unified sidebar layout** — Replaced separate floating panels (Scene Hierarchy, Properties, Palette, Weight Paint) with a single fixed right sidebar containing all panels as collapsible sections. Left toolbar streamlined to MODE, TOOL, and EDIT sections only (Add Primitives moved to menus). Sidebar can be toggled via Ctrl+T, View → Toggle Sidebar menu item, or a small arrow button on the right edge of the viewport.

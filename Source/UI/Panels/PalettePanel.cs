@@ -134,6 +134,7 @@ public class PalettePanel
             SelectedColor = palette.GetColor(cellX, cellY);
             SelectedPaletteUV = palette.GetUV(cellX, cellY);
             HasSelection = true;
+            OnColorApplied?.Invoke();
         }
 
         // Draw UV markers for selected faces
@@ -172,11 +173,6 @@ public class PalettePanel
                 SelectedColor.B / 255f, SelectedColor.A / 255f);
             ImGui.ColorButton("##selected", colorVec, ImGuiColorEditFlags.None, new Vector2(32, 32));
 
-            ImGui.Spacing();
-            if (ImGui.Button("Apply to Selection"))
-            {
-                OnColorApplied?.Invoke();
-            }
             if (!string.IsNullOrEmpty(StatusMessage))
             {
                 ImGui.TextWrapped(StatusMessage);
@@ -184,7 +180,7 @@ public class PalettePanel
         }
         else
         {
-            ImGui.Text("Click palette to select a color.");
+            ImGui.Text("Click palette to apply a color.");
         }
 
         ImGui.Separator();
