@@ -21,35 +21,64 @@ dotnet test Tests/TinyMeshTests.csproj --filter "FullyQualifiedName~RenderTarget
 dotnet test Tests/TinyMeshTests.csproj --filter "FullyQualifiedName~RenderingTests"
 ```
 
-The content pipeline (shaders, fonts, textures) builds automatically via `Content/BuildContent.targets` before compilation — no separate step needed.
+The content pipeline (shaders, fonts, textures) builds automatically via `Content/BuildContent.targets` (with `Content/Builder.csproj`) before compilation — no separate step needed.
 
 ## Architecture
 
 **Entry point:** `Source/Program.cs` → `Game1` (thin MonoGame shell) → `EditorState` (central orchestrator).
 
-**EditorState** owns all subsystems: Scene, CommandStack, SelectionManager, InputManager, Camera, and all renderers/tools. The MonoGame `Update()`/`Draw()` cycle delegates to EditorState, then ImGui panels overlay via `DockLayout.Render()`.
+**EditorState** owns all subsystems and is the central hub. Key properties it manages:
+
+- **Scene**, **CommandStack**, **SelectionManager**, **InputManager**, **Camera**
+- **Renderers:** MeshRenderer, GridRenderer, SelectionRenderer, GizmoRenderer, BoneRenderer, WeightOverlayRenderer
+- **Texturing:** PaletteManager, PalettePanel, FaceColorPicker
+- **Animation:** AnimationPlayer
+- **Tools:** List of ITool instances with one ActiveTool at a time
+- **Settings:** SnapSettings, MeshDisplayMode (Solid/Wireframe/XRay), SidebarVisible
+- **UI:** ViewportPanel
+
+The MonoGame `Update()`/`Draw()` cycle delegates to EditorState, then ImGui panels overlay via `DockLayout.Render()`.
 
 ### Core Data Structure — Half-Edge Mesh
 
-`HalfEdgeMesh` (in `Source/Core/`) is the central data model. Every mesh operation works through this structure:
+`HalfEdgeMesh` (in `Source/Core/Mesh/`) is the central data model. Every mesh operation works through this structure:
 
 - **Vertex** → `Position`, one `OutgoingEdge`
 - **HalfEdge** → `Origin`, `Twin`, `Next`, `Previous`, `Face` (circular linked list per face)
 - **Face** → one `Edge`, cached `Normal`, iteration via `GetVertices()`/`GetEdges()`
 - O(1) twin lookup via `_edgeLookup` dictionary keyed on `(originId, destId)`
+- O(1) half-edge lookup by ID via `_halfEdgeById` dictionary
+- Cached axis-aligned bounding box (auto-invalidated via dirty flag)
 - Per-face attributes stored in dictionaries: `FaceColors`, `FacePaletteUVs`
 - Per-vertex bone weights in `VertexWeights` dictionary (sparse storage)
 
+Supporting classes in `Source/Core/Mesh/`: `MeshOperations` (topology operations), `MeshValidator` (integrity checks), `Armature`/`Bone` (skeletal data), `VertexWeights`.
+
+**Primitives:** `PrimitiveFactory` in `Source/Core/Primitives/` generates built-in mesh shapes.
+
+**Math utilities:** `Ray` and `Intersection` in `Source/Core/Math/` for raycasting support.
+
+### Animation System
+
+`Source/Core/Animation/` contains `AnimationClip`, `AnimationPlayer`, `Keyframe`, and `Skinning` for skeletal animation and playback.
+
 ### Rendering Pipeline
 
-Renders to backbuffer with ImGui panels overlaid. Key renderers:
+Renders to backbuffer with ImGui panels overlaid. Key renderers in `Source/Rendering/`:
 
 - **MeshRenderer** — Converts HalfEdgeMesh → GPU vertex/index buffers (solid + wireframe). Caches per-SceneObject with dirty-flag invalidation.
-- **GridRenderer**, **SelectionRenderer**, **GizmoRenderer**, **BoneRenderer** — Specialized overlay renderers.
+- **GridRenderer** — Infinite grid overlay.
+- **SelectionRenderer** — Highlights selected vertices/edges/faces.
+- **GizmoRenderer** — Transform gizmo handles (move/rotate/scale).
+- **BoneRenderer** — Armature bone visualization.
+- **WeightOverlayRenderer** — Vertex weight heatmap visualization for weight painting.
+- **Camera** — Orbit camera with view/projection matrix management.
+- **VertexFormats** — Custom vertex format declarations for shaders.
 
-Shaders live in `Content/Assets/Effects/*.fx` using MonoGame effect format with dual-profile support:
+Shaders live in `Content/Assets/Effects/*.fx` (Basic, FlatShading, Grid, Selection, EdgeOutline, Gizmo) using MonoGame effect format with dual-profile support:
 ```hlsl
 #if OPENGL
+    #define SV_POSITION POSITION
     #define VS_SHADERMODEL vs_3_0
     #define PS_SHADERMODEL ps_3_0
 #else
@@ -60,7 +89,23 @@ Shaders live in `Content/Assets/Effects/*.fx` using MonoGame effect format with 
 
 ### Scene Graph
 
-`Scene` holds a list of `SceneObject`s. Each SceneObject has a `Name`, `Transform` (Matrix), `HalfEdgeMesh`, and optional `Armature`. The scene tracks an `ActiveObject` for editing.
+`Scene` holds a list of `SceneObject`s. Each SceneObject has:
+
+- `Name`, `Mesh` (HalfEdgeMesh), `Transform` (Matrix), optional `Armature`
+- `Position`, `Rotation` (Euler degrees), `Scale` (Vector3) — decomposed transform components
+- `IsSelected`, `IsVisible`
+- `MirrorEnabled`, `MirrorAxis`, `PivotOffset`
+- `Parent`/`Children` — parent-child hierarchy with `WorldTransform` computation
+
+The scene tracks an `ActiveObject` for editing.
+
+### Selection System
+
+`Source/Editor/Selection/` contains `SelectionManager` (tracks selected vertices/edges/faces with mode conversion), `RayCaster` (viewport picking), and `SelectionHelper` (selection utilities).
+
+### Texturing System
+
+`Source/Editor/Texturing/` contains `PaletteManager` (palette texture management), `FaceColorPicker` (per-face color assignment), and `UVMapper` (UV coordinate generation).
 
 ## Key Conventions
 
@@ -75,7 +120,9 @@ public interface ICommand {
 }
 ```
 
-`CommandStack` manages a 100-depth undo/redo history. Commands use `MeshSnapshot.Capture()`/`Restore()` for topology-safe rollback. Concrete commands live in `Source/Core/Commands/`.
+`CommandStack` manages a 100-depth undo/redo history. Commands use `MeshSnapshot.Capture()`/`Restore()` for topology-safe rollback. Concrete commands live in `Source/Core/Commands/`:
+
+ApplyMirrorCommand, BevelCommand, DeleteCommand, DuplicateCommand, ExtrudeCommand, FlipNormalsCommand, InsetCommand, LoopCutCommand, MergeCommand, PaintCommand, SetParentCommand, SubdivideCommand, TransformCommand, WeightPaintCommand.
 
 ### Tool Pattern
 
@@ -94,17 +141,37 @@ public interface ITool {
 
 Tools live in `Source/Editor/Tools/`. EditorState activates one tool at a time and calls `Update()`/`Draw()` each frame. Tools issue Commands for undoable operations.
 
+Available tools: SelectTool, MoveTool, RotateTool, ScaleTool, ExtrudeTool, LoopCutTool, SlideTool, BevelTool, InsetTool, BoxSelectTool, CircleSelectTool, BoneEditTool, BoneSelectTool, WeightBrushTool.
+
 ### Editor Modes
 
-Six top-level modes: Object, Edit, ArmatureEdit, Pose, WeightPaint, Animate. Edit mode has three sub-modes: Vertex, Edge, Face. Mode determines which tools are available and how input is routed.
+Six top-level modes (`EditorMode` enum): Object, Edit, ArmatureEdit, Pose, WeightPaint, Animate. Edit mode has three sub-modes (`EditMode` enum): Vertex, Edge, Face. Mode determines which tools are available and how input is routed.
 
-### UI Panels
+Display modes (`MeshDisplayMode` enum): Solid, Wireframe, XRay.
 
-ImGui panels in `Source/UI/Panels/` follow a pattern: each panel is a class with a `Render()` method called by `DockLayout`. Panels read from EditorState — they don't own state. Guard keyboard/mouse input with `IUIBackend.WantsCaptureKeyboard`/`WantsCaptureMouse` to prevent game input when UI is focused.
+### UI System
+
+ImGui panels in `Source/UI/Panels/` follow a pattern: each panel is a class with a `Render()` method called by `DockLayout`. Panels read from EditorState — they don't own state.
+
+**Panels:** ViewportPanel, SidebarPanel, PropertiesPanel, SceneHierarchyPanel, ToolbarPanel, PalettePanel, WeightPaintPanel, TimelinePanel, ProfilerPanel, StatusBar.
+
+**Dialogs:** `Source/UI/Dialogs/FileDialog.cs` for file open/save operations.
+
+**Other UI:** `DockLayout` (panel layout manager), `IUIBackend`/`ImGuiBackend` (ImGui integration), `Theme` (color/style definitions).
+
+Guard keyboard/mouse input with `IUIBackend.WantsCaptureKeyboard`/`WantsCaptureMouse` to prevent game input when UI is focused.
+
+### Input System
+
+`Source/Input/` contains `InputManager` (keyboard/mouse state), `KeyBindConfig` (configurable key bindings), `GamepadMapping` (controller support), and `RemoteInputManager` (remote input injection for testing/debugging).
+
+### Debug Server
+
+`Source/Debug/` contains `ScreenshotServer` (HTTP server for remote screenshots) and `RemoteCommandHandler` (remote command execution). Used for automated testing and development tooling.
 
 ### Namespaces
 
-Namespaces mirror directory structure: `TinyMesh.Core.Mesh`, `TinyMesh.Editor.Tools`, `TinyMesh.Rendering`, `TinyMesh.UI.Panels`, `TinyMesh.IO`, `TinyMesh.Input`.
+Namespaces mirror directory structure: `TinyMesh.Core.Mesh`, `TinyMesh.Core.Commands`, `TinyMesh.Core.Animation`, `TinyMesh.Core.Math`, `TinyMesh.Core.Primitives`, `TinyMesh.Editor`, `TinyMesh.Editor.Tools`, `TinyMesh.Editor.Selection`, `TinyMesh.Editor.Texturing`, `TinyMesh.Rendering`, `TinyMesh.UI`, `TinyMesh.UI.Panels`, `TinyMesh.UI.Dialogs`, `TinyMesh.IO`, `TinyMesh.Input`, `TinyMesh.Debug`.
 
 ### Test-Driven Development
 
@@ -112,11 +179,13 @@ Use TDD when developing new features: write failing tests first, implement the m
 
 ### Testing
 
-Tests use xUnit with `[Fact]` and `[Theory]`/`[InlineData]`. A shared `GraphicsTestFixture` (via xUnit collection fixture) provides a headless MonoGame `GraphicsDevice` for rendering tests. Tests that need ImGui use a `WithImGuiFrame()` helper. Test files live alongside their domain folder (e.g., `Tests/Rendering/`, `Tests/Core/`).
+Tests use xUnit with `[Fact]` and `[Theory]`/`[InlineData]`. A shared `GraphicsTestFixture` (via xUnit collection fixture in `Tests/Fixtures/`) provides a headless MonoGame `GraphicsDevice` for rendering tests. Tests that need ImGui use a local `WithImGuiFrame()` helper method. Test files live alongside their domain folder (e.g., `Tests/Rendering/`, `Tests/Core/`, `Tests/IO/`, `Tests/Integration/`).
+
+Integration tests in `Tests/Integration/` cover cross-system scenarios: camera, mesh operations, mode/selection, parenting, scene management, and undo/redo.
 
 ### File I/O
 
-Three formats: `.tmesh` (custom binary, native), `.obj` (Wavefront with MTL), `.gltf`/`.glb` (via SharpGLTF). Importers/exporters live in `Source/IO/`. The custom format uses magic bytes "TMSH" and version 2.
+Three formats: `.tmesh` (custom binary, native), `.obj` (Wavefront with MTL), `.gltf`/`.glb` (via SharpGLTF). Importers/exporters live in `Source/IO/`. The custom `.tmesh` format uses magic bytes "TMSH" and version 4. Additionally, `PaletteTextureExporter` handles exporting palette textures.
 
 ### Platform Handling
 
