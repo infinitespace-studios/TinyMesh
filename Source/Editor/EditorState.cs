@@ -198,7 +198,7 @@ public class EditorState : IDisposable
         _circleSelectTool = new CircleSelectTool();
         _boneSelectTool = new BoneSelectTool();
         _boneEditTool = new BoneEditTool();
-        _weightBrushTool = new WeightBrushTool();
+        _weightBrushTool = new WeightBrushTool(CommandStack);
 
         // Wire mesh-modified callbacks
         Action markDirty = () =>

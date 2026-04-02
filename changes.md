@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- **Weight paint undo/redo** — WeightBrushTool now records paint strokes as undoable commands via WeightPaintCommand. Each mouse-down-to-mouse-up stroke captures before/after vertex weight snapshots and pushes to the CommandStack, enabling full Ctrl+Z/Ctrl+Y support during weight painting.
 - **Per-face-corner UV storage** — Added `HalfEdgeUVs` dictionary to `HalfEdgeMesh` for storing UV coordinates per half-edge (face corner). Enables UV seams where a single vertex can have different UVs on different faces. Includes `GetCornerUV`/`SetCornerUV` for individual corners, `GetFaceCornerUVs`/`SetFaceCornerUVs` for whole faces, with automatic fallback to palette UVs. `MeshSnapshot` capture/restore preserves corner UVs for undo/redo support.
 - **Auto Weights from Bones** — Added automatic vertex weight generation based on bone proximity. Uses inverse-distance weighting with configurable falloff to assign up to 4 bone influences per vertex, with proper normalization. Available via "Auto Weights From Bones" button in the Weight Paint panel, and as an `auto_weights` remote debug command (with optional `falloff` parameter). Supports assigning weights to a subset of vertices.
 - **Per-object texture support** — Added `Texture` property to `SceneObject` for assigning custom textures per object (null defaults to palette mode). Added `UsesPaletteMode` convenience property. Created `TextureManager` class in `Source/Editor/Texturing/` for loading, caching, and assigning textures to scene objects.

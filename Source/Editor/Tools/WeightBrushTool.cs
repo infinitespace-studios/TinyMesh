@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Editor.Selection;
 using TinyMesh.Input;
@@ -30,17 +31,29 @@ public class WeightBrushTool : ITool
     public WeightBrushMode BrushMode { get; set; } = WeightBrushMode.Add;
     public int ActiveBoneId { get; set; } = -1;
 
+    private readonly CommandStack _commandStack;
     private Viewport _viewport;
     private bool _isPainting;
+    private WeightPaintCommand _activeCommand;
 
     /// <summary>Surface hit point for brush preview circle. Null if cursor not over mesh.</summary>
     public Vector3? BrushCursorPosition { get; private set; }
     /// <summary>Surface normal at brush cursor for orienting the preview circle.</summary>
     public Vector3? BrushCursorNormal { get; private set; }
 
+    public WeightBrushTool(CommandStack commandStack)
+    {
+        _commandStack = commandStack;
+    }
+
     public void SetViewport(Viewport viewport) => _viewport = viewport;
     public void OnActivate() => IsActive = true;
-    public void OnDeactivate() { IsActive = false; _isPainting = false; }
+    public void OnDeactivate()
+    {
+        IsActive = false;
+        FinalizeStroke();
+        _isPainting = false;
+    }
 
     public void Update(InputManager input, Camera camera, SelectionManager selection, HalfEdgeMesh mesh, GameTime gameTime)
     {
@@ -68,14 +81,33 @@ public class WeightBrushTool : ITool
         // Left mouse button for painting
         if (input.IsMouseButtonDown(MouseButton.Left))
         {
+            if (!_isPainting)
+            {
+                // Start of stroke — capture before state
+                _activeCommand = new WeightPaintCommand(mesh);
+            }
             _isPainting = true;
             if (hit.HasValue)
                 ApplyBrush(mesh, hit.Value.Point);
         }
         else
         {
+            if (_isPainting)
+                FinalizeStroke();
             _isPainting = false;
         }
+    }
+
+    /// <summary>
+    /// Finalize the current paint stroke by capturing the after state
+    /// and pushing the command onto the undo stack.
+    /// </summary>
+    private void FinalizeStroke()
+    {
+        if (_activeCommand == null) return;
+        _activeCommand.CaptureAfterState();
+        _commandStack.Execute(_activeCommand);
+        _activeCommand = null;
     }
 
     /// Paint weights at mouse cursor position.
