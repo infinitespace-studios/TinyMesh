@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Features
+- **Per-object texture support** — Added `Texture` property to `SceneObject` for assigning custom textures per object (null defaults to palette mode). Added `UsesPaletteMode` convenience property. Created `TextureManager` class in `Source/Editor/Texturing/` for loading, caching, and assigning textures to scene objects.
+
 ### Improvements
 - **Click-to-apply palette colors** — Clicking a color on the palette texture now immediately applies it to the selection, removing the extra "Apply to Selection" button step. Much more intuitive workflow for painting faces.
 

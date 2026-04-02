@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
 using TinyMesh.Core.Mesh;
 
 namespace TinyMesh.Editor
@@ -23,6 +24,13 @@ namespace TinyMesh.Editor
         public bool MirrorEnabled { get; set; }
         public MirrorAxis MirrorAxis { get; set; } = MirrorAxis.X;
         public Vector3 PivotOffset { get; set; } = Vector3.Zero;
+
+        /// <summary>Custom texture for this object. Null means use palette texture.</summary>
+        public Texture2D Texture { get; set; }
+
+        /// <summary>True when using palette-based texturing (no custom texture assigned).</summary>
+        // TODO: Also check Mesh.HasPerVertexUVs once per-vertex UV support is added
+        public bool UsesPaletteMode => Texture == null;
 
         public SceneObject Parent { get; set; }
         public List<SceneObject> Children { get; private set; } = new List<SceneObject>();
