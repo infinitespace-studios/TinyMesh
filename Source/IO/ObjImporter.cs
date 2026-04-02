@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using TinyMesh.Core.Mesh;
 
@@ -52,8 +53,21 @@ public static class ObjImporter
                 foreach (var v in face.GetVertices())
                     verts.Add(vertexMap[v.Id]);
                 var newFace = merged.AddFace(verts.ToArray());
-                var uv = obj.Mesh.GetFacePaletteUV(face);
-                merged.SetFacePaletteUV(newFace, uv);
+                if (obj.Mesh.HasPerVertexUVs)
+                {
+                    var srcEdges = face.GetEdges().ToList();
+                    var dstEdges = newFace.GetEdges().ToList();
+                    for (int ei = 0; ei < srcEdges.Count && ei < dstEdges.Count; ei++)
+                    {
+                        if (obj.Mesh.HalfEdgeUVs.TryGetValue(srcEdges[ei].Id, out var cuv))
+                            merged.SetCornerUV(dstEdges[ei], cuv);
+                    }
+                }
+                else
+                {
+                    var uv = obj.Mesh.GetFacePaletteUV(face);
+                    merged.SetFacePaletteUV(newFace, uv);
+                }
             }
         }
         merged.RecalculateNormals();
@@ -78,14 +92,14 @@ public static class ObjImporter
         var defaultName = Path.GetFileNameWithoutExtension(path);
 
         // Per-object tracking
-        var objects = new List<(string name, List<(int[] vertIndices, int vtIndex)> faces)>();
-        (string name, List<(int[] vertIndices, int vtIndex)> faces) current = (null, null);
+        var objects = new List<(string name, List<(int[] vertIndices, int[] vtIndices)> faces)>();
+        (string name, List<(int[] vertIndices, int[] vtIndices)> faces) current = (null, null);
 
         void EnsureCurrentObject(string name)
         {
             if (current.faces == null)
             {
-                current = (name ?? defaultName, new List<(int[], int)>());
+                current = (name ?? defaultName, new List<(int[], int[])>());
                 objects.Add(current);
             }
         }
@@ -105,7 +119,7 @@ public static class ObjImporter
                 case "o" when parts.Length >= 2:
                 {
                     var objName = string.Join(' ', parts, 1, parts.Length - 1);
-                    current = (objName, new List<(int[], int)>());
+                    current = (objName, new List<(int[], int[])>());
                     objects.Add(current);
                     break;
                 }
@@ -136,7 +150,10 @@ public static class ObjImporter
                     EnsureCurrentObject(null);
 
                     var vertIndices = new int[parts.Length - 1];
-                    int firstVtIndex = -1;
+                    var vtIndicesArr = new int[parts.Length - 1];
+                    for (int i = 0; i < vtIndicesArr.Length; i++)
+                        vtIndicesArr[i] = -1;
+
                     for (int i = 1; i < parts.Length; i++)
                     {
                         var component = parts[i].Split('/');
@@ -150,15 +167,16 @@ public static class ObjImporter
                         if (vertIndex < 0 || vertIndex >= allVertices.Count)
                             throw new InvalidDataException($"OBJ face references invalid vertex index: {vertIndex}");
 
-                        if (i == 1 && component.Length >= 2 && !string.IsNullOrEmpty(component[1]))
+                        if (component.Length >= 2 && !string.IsNullOrEmpty(component[1]))
                         {
                             int vtIdx = int.Parse(component[1], CultureInfo.InvariantCulture);
-                            firstVtIndex = vtIdx < 0 ? texCoords.Count + vtIdx : vtIdx - 1;
-                            if (firstVtIndex < 0 || firstVtIndex >= texCoords.Count)
-                                throw new InvalidDataException($"OBJ face references invalid UV index: {firstVtIndex}");
+                            vtIdx = vtIdx < 0 ? texCoords.Count + vtIdx : vtIdx - 1;
+                            if (vtIdx < 0 || vtIdx >= texCoords.Count)
+                                throw new InvalidDataException($"OBJ face references invalid UV index: {vtIdx}");
+                            vtIndicesArr[i - 1] = vtIdx;
                         }
                     }
-                    current.faces.Add((vertIndices, firstVtIndex));
+                    current.faces.Add((vertIndices, vtIndicesArr));
                     if (current.faces.Count > MaxFaces)
                         throw new InvalidDataException($"OBJ file exceeds maximum face count of {MaxFaces}");
                     break;
@@ -174,7 +192,7 @@ public static class ObjImporter
             // Map global vertex index → local Vertex (only vertices used by this object)
             var globalToLocal = new Dictionary<int, Vertex>();
 
-            foreach (var (vertIndices, vtIndex) in faces)
+            foreach (var (vertIndices, vtIndices) in faces)
             {
                 var faceVerts = new Vertex[vertIndices.Length];
                 for (int i = 0; i < vertIndices.Length; i++)
@@ -190,8 +208,38 @@ public static class ObjImporter
 
                 var face = mesh.AddFace(faceVerts);
 
-                if (vtIndex >= 0 && vtIndex < texCoords.Count)
-                    mesh.SetFacePaletteUV(face, texCoords[vtIndex]);
+                // Check if all corners have the same UV (palette mode) or different (per-corner mode)
+                bool hasAnyUV = false;
+                bool allSame = true;
+                int firstValid = -1;
+                for (int i = 0; i < vtIndices.Length; i++)
+                {
+                    if (vtIndices[i] >= 0)
+                    {
+                        hasAnyUV = true;
+                        if (firstValid < 0)
+                            firstValid = vtIndices[i];
+                        else if (vtIndices[i] != firstValid)
+                            allSame = false;
+                    }
+                }
+
+                if (hasAnyUV)
+                {
+                    if (allSame && firstValid >= 0 && firstValid < texCoords.Count)
+                    {
+                        mesh.SetFacePaletteUV(face, texCoords[firstValid]);
+                    }
+                    else
+                    {
+                        var edges = face.GetEdges().ToList();
+                        for (int i = 0; i < vtIndices.Length && i < edges.Count; i++)
+                        {
+                            if (vtIndices[i] >= 0 && vtIndices[i] < texCoords.Count)
+                                mesh.SetCornerUV(edges[i], texCoords[vtIndices[i]]);
+                        }
+                    }
+                }
             }
 
             mesh.RecalculateNormals();

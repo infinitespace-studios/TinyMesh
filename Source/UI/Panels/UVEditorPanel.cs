@@ -3,22 +3,42 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using ImGuiNET;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Editor;
 using TinyMesh.Editor.Selection;
+using TinyMesh.Editor.Texturing;
 
 namespace TinyMesh.UI.Panels;
 
 /// <summary>
 /// Displays the UV layout of the active mesh in a 2D editor view.
-/// Supports pan (MMB drag), zoom (scroll), and highlights selected geometry.
+/// Supports pan (MMB drag), zoom (scroll), selection, and transforms (move/scale/rotate).
 /// </summary>
 public class UVEditorPanel
 {
+    private enum TransformMode { None, Move, Scale, Rotate }
+
     private Vector2 _panOffset = Vector2.Zero;
     private float _zoom = 1.0f;
     private bool _isPanning;
     private Vector2 _lastMousePos;
+
+    private readonly UVSelection _uvSelection = new();
+
+    // Box selection state
+    private bool _isBoxSelecting;
+    private Vector2 _boxSelectStart;
+
+    // Transform state
+    private TransformMode _transformMode = TransformMode.None;
+    private Dictionary<int, Microsoft.Xna.Framework.Vector2> _beforeUVs;
+    private Vector2 _transformStartMouseUV;
+    private Vector2 _selectionCenter;
+    private float _initialScaleDistance;
+    private float _initialRotateAngle;
+
+    private const float PickRadius = 8f;
 
     /// <summary>
     /// Convert UV coordinates (0–1 range) to screen-space pixel coordinates.
@@ -54,7 +74,7 @@ public class UVEditorPanel
 
         var drawList = ImGui.GetWindowDrawList();
 
-        HandleInput(windowPos, windowSize);
+        HandleInput(mesh, state.CommandStack, windowPos, windowSize, origin, size);
 
         DrawCheckerboard(drawList, origin, size);
 
@@ -65,20 +85,37 @@ public class UVEditorPanel
 
         DrawUVWireframe(drawList, mesh, state.SelectionManager, origin, size);
         DrawVertexDots(drawList, mesh, state.SelectionManager, origin, size);
+        DrawBoxSelectRect(drawList);
 
-        // Status bar showing cursor UV position and zoom level
+        // Status bar
         var mouseUV = ScreenToUV(ImGui.GetMousePos(), origin, size);
+        string modeText = _transformMode switch
+        {
+            TransformMode.Move => "  [Moving UVs]",
+            TransformMode.Scale => "  [Scaling UVs]",
+            TransformMode.Rotate => "  [Rotating UVs]",
+            _ => ""
+        };
         ImGui.SetCursorScreenPos(windowPos + new Vector2(5, windowSize.Y - 20));
-        ImGui.Text($"UV: ({mouseUV.X:F3}, {mouseUV.Y:F3})  Zoom: {_zoom:F1}x");
+        ImGui.Text($"UV: ({mouseUV.X:F3}, {mouseUV.Y:F3})  Zoom: {_zoom:F1}x  Sel: {_uvSelection.SelectedHalfEdgeIds.Count}{modeText}");
     }
 
-    private void HandleInput(Vector2 windowPos, Vector2 windowSize)
+    private void HandleInput(HalfEdgeMesh mesh, CommandStack commandStack,
+        Vector2 windowPos, Vector2 windowSize, Vector2 origin, float size)
     {
         var io = ImGui.GetIO();
         var mousePos = io.MousePos;
 
         bool inArea = mousePos.X >= windowPos.X && mousePos.X <= windowPos.X + windowSize.X
                    && mousePos.Y >= windowPos.Y && mousePos.Y <= windowPos.Y + windowSize.Y;
+
+        // Handle active transform even if cursor leaves the area
+        if (_transformMode != TransformMode.None)
+        {
+            HandleActiveTransform(mesh, commandStack, origin, size);
+            return;
+        }
+
         if (!inArea) return;
 
         // Scroll to zoom
@@ -98,11 +135,260 @@ public class UVEditorPanel
             }
             _isPanning = true;
             _lastMousePos = mousePos;
+            return;
         }
         else
         {
             _isPanning = false;
         }
+
+        // Key shortcuts (only when no transform is active)
+        if (_uvSelection.HasSelection)
+        {
+            if (ImGui.IsKeyPressed(ImGuiKey.G))
+            {
+                BeginTransform(TransformMode.Move, mesh, origin, size);
+                return;
+            }
+            if (ImGui.IsKeyPressed(ImGuiKey.S))
+            {
+                BeginTransform(TransformMode.Scale, mesh, origin, size);
+                return;
+            }
+            if (ImGui.IsKeyPressed(ImGuiKey.R))
+            {
+                BeginTransform(TransformMode.Rotate, mesh, origin, size);
+                return;
+            }
+            if (ImGui.IsKeyPressed(ImGuiKey.P))
+            {
+                foreach (var id in _uvSelection.SelectedHalfEdgeIds)
+                    _uvSelection.TogglePin(id);
+                return;
+            }
+        }
+
+        HandleSelection(mesh, origin, size);
+    }
+
+    private void HandleSelection(HalfEdgeMesh mesh, Vector2 origin, float size)
+    {
+        var io = ImGui.GetIO();
+        var mousePos = io.MousePos;
+        bool shift = io.KeyShift;
+
+        // Box select: drag started on empty space
+        if (_isBoxSelecting)
+        {
+            if (ImGui.IsMouseReleased(ImGuiMouseButton.Left))
+            {
+                FinishBoxSelect(mesh, origin, size, shift);
+                _isBoxSelecting = false;
+            }
+            return;
+        }
+
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            int nearestId = FindNearestHalfEdge(mesh, mousePos, origin, size);
+
+            if (nearestId >= 0)
+            {
+                // Clicked on a vertex
+                if (shift)
+                    _uvSelection.Toggle(nearestId);
+                else
+                {
+                    _uvSelection.DeselectAll();
+                    _uvSelection.Select(nearestId);
+                }
+            }
+            else
+            {
+                // Clicked empty space — start box select
+                if (!shift)
+                    _uvSelection.DeselectAll();
+                _isBoxSelecting = true;
+                _boxSelectStart = mousePos;
+            }
+        }
+    }
+
+    private int FindNearestHalfEdge(HalfEdgeMesh mesh, Vector2 mouseScreen, Vector2 origin, float size)
+    {
+        int bestId = -1;
+        float bestDist = PickRadius;
+
+        foreach (var face in mesh.Faces)
+        {
+            foreach (var he in face.GetEdges())
+            {
+                var uv = mesh.GetCornerUV(he);
+                var screenPos = UVToScreen(ToNumerics(uv), origin, size);
+                float dist = Vector2.Distance(mouseScreen, screenPos);
+                if (dist < bestDist)
+                {
+                    bestDist = dist;
+                    bestId = he.Id;
+                }
+            }
+        }
+
+        return bestId;
+    }
+
+    private void FinishBoxSelect(HalfEdgeMesh mesh, Vector2 origin, float size, bool additive)
+    {
+        var mousePos = ImGui.GetMousePos();
+        float minX = MathF.Min(_boxSelectStart.X, mousePos.X);
+        float maxX = MathF.Max(_boxSelectStart.X, mousePos.X);
+        float minY = MathF.Min(_boxSelectStart.Y, mousePos.Y);
+        float maxY = MathF.Max(_boxSelectStart.Y, mousePos.Y);
+
+        if (!additive)
+            _uvSelection.DeselectAll();
+
+        foreach (var face in mesh.Faces)
+        {
+            foreach (var he in face.GetEdges())
+            {
+                var uv = mesh.GetCornerUV(he);
+                var screenPos = UVToScreen(ToNumerics(uv), origin, size);
+                if (screenPos.X >= minX && screenPos.X <= maxX &&
+                    screenPos.Y >= minY && screenPos.Y <= maxY)
+                {
+                    _uvSelection.Select(he.Id);
+                }
+            }
+        }
+    }
+
+    private void BeginTransform(TransformMode mode, HalfEdgeMesh mesh, Vector2 origin, float size)
+    {
+        _transformMode = mode;
+        _transformStartMouseUV = ScreenToUV(ImGui.GetMousePos(), origin, size);
+
+        // Snapshot UVs of selected half-edges
+        _beforeUVs = new Dictionary<int, Microsoft.Xna.Framework.Vector2>();
+        foreach (var id in _uvSelection.SelectedHalfEdgeIds)
+        {
+            if (mesh.HalfEdgeUVs.TryGetValue(id, out var uv))
+                _beforeUVs[id] = uv;
+        }
+
+        // Compute selection center in UV space
+        if (_beforeUVs.Count > 0)
+        {
+            var sum = Vector2.Zero;
+            foreach (var uv in _beforeUVs.Values)
+                sum += ToNumerics(uv);
+            _selectionCenter = sum / _beforeUVs.Count;
+        }
+
+        if (mode == TransformMode.Scale)
+        {
+            _initialScaleDistance = Vector2.Distance(_transformStartMouseUV, _selectionCenter);
+            if (_initialScaleDistance < 0.0001f)
+                _initialScaleDistance = 0.01f;
+        }
+
+        if (mode == TransformMode.Rotate)
+        {
+            var diff = _transformStartMouseUV - _selectionCenter;
+            _initialRotateAngle = MathF.Atan2(diff.Y, diff.X);
+        }
+    }
+
+    private void HandleActiveTransform(HalfEdgeMesh mesh, CommandStack commandStack,
+        Vector2 origin, float size)
+    {
+        var mouseUV = ScreenToUV(ImGui.GetMousePos(), origin, size);
+
+        // Cancel on Escape or right-click
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape) || ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            CancelTransform(mesh);
+            return;
+        }
+
+        // Confirm on left-click
+        if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
+        {
+            ConfirmTransform(mesh, commandStack);
+            return;
+        }
+
+        // Live preview
+        ApplyTransformPreview(mesh, mouseUV);
+    }
+
+    private void ApplyTransformPreview(HalfEdgeMesh mesh, Vector2 mouseUV)
+    {
+        foreach (var (id, originalUV) in _beforeUVs)
+        {
+            if (_uvSelection.IsPinned(id)) continue;
+
+            var origN = ToNumerics(originalUV);
+            Vector2 newUV;
+
+            switch (_transformMode)
+            {
+                case TransformMode.Move:
+                    var delta = mouseUV - _transformStartMouseUV;
+                    newUV = origN + delta;
+                    break;
+
+                case TransformMode.Scale:
+                    float currentDist = Vector2.Distance(mouseUV, _selectionCenter);
+                    float scaleFactor = currentDist / _initialScaleDistance;
+                    newUV = _selectionCenter + (origN - _selectionCenter) * scaleFactor;
+                    break;
+
+                case TransformMode.Rotate:
+                    var diffCurrent = mouseUV - _selectionCenter;
+                    float currentAngle = MathF.Atan2(diffCurrent.Y, diffCurrent.X);
+                    float angleDelta = currentAngle - _initialRotateAngle;
+                    float cos = MathF.Cos(angleDelta);
+                    float sin = MathF.Sin(angleDelta);
+                    var offset = origN - _selectionCenter;
+                    newUV = _selectionCenter + new Vector2(
+                        offset.X * cos - offset.Y * sin,
+                        offset.X * sin + offset.Y * cos);
+                    break;
+
+                default:
+                    newUV = origN;
+                    break;
+            }
+
+            mesh.HalfEdgeUVs[id] = ToXna(newUV);
+        }
+    }
+
+    private void ConfirmTransform(HalfEdgeMesh mesh, CommandStack commandStack)
+    {
+        string desc = _transformMode switch
+        {
+            TransformMode.Move => "Move UVs",
+            TransformMode.Scale => "Scale UVs",
+            TransformMode.Rotate => "Rotate UVs",
+            _ => "UV Transform"
+        };
+
+        var cmd = new UVTransformCommand(mesh, _beforeUVs, desc);
+        commandStack.Execute(cmd);
+        _transformMode = TransformMode.None;
+        _beforeUVs = null;
+    }
+
+    private void CancelTransform(HalfEdgeMesh mesh)
+    {
+        // Restore original UVs
+        foreach (var (id, uv) in _beforeUVs)
+            mesh.HalfEdgeUVs[id] = uv;
+
+        _transformMode = TransformMode.None;
+        _beforeUVs = null;
     }
 
     private void DrawCheckerboard(ImDrawListPtr drawList, Vector2 origin, float size)
@@ -156,6 +442,8 @@ public class UVEditorPanel
     {
         uint dotColor = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.9f));
         uint selectedDot = ImGui.GetColorU32(new Vector4(1f, 0.8f, 0.2f, 1f));
+        uint pinnedDot = ImGui.GetColorU32(new Vector4(0.2f, 0.6f, 1f, 1f));
+        uint pinnedSelectedDot = ImGui.GetColorU32(new Vector4(0.4f, 0.8f, 1f, 1f));
 
         var drawnPositions = new HashSet<(int, int)>();
 
@@ -164,7 +452,8 @@ public class UVEditorPanel
             var edges = face.GetEdges().ToList();
             for (int i = 0; i < edges.Count; i++)
             {
-                var uv = mesh.GetCornerUV(edges[i]);
+                var he = edges[i];
+                var uv = mesh.GetCornerUV(he);
                 var screenPos = UVToScreen(ToNumerics(uv), origin, size);
 
                 // Deduplicate dots at the same screen pixel
@@ -172,13 +461,55 @@ public class UVEditorPanel
                 int sy = (int)(screenPos.Y * 10);
                 if (!drawnPositions.Add((sx, sy))) continue;
 
-                bool vertSelected = selection.SelectedVertexIds.Contains(edges[i].Origin.Id);
-                uint color = vertSelected ? selectedDot : dotColor;
-                float radius = vertSelected ? 4f : 2.5f;
+                bool uvSelected = _uvSelection.SelectedHalfEdgeIds.Contains(he.Id);
+                bool pinned = _uvSelection.IsPinned(he.Id);
+                bool vertSelected = selection.SelectedVertexIds.Contains(he.Origin.Id);
+
+                uint color;
+                float radius;
+
+                if (uvSelected && pinned)
+                {
+                    color = pinnedSelectedDot;
+                    radius = 5f;
+                }
+                else if (uvSelected)
+                {
+                    color = selectedDot;
+                    radius = 5f;
+                }
+                else if (pinned)
+                {
+                    color = pinnedDot;
+                    radius = 3.5f;
+                }
+                else if (vertSelected)
+                {
+                    color = selectedDot;
+                    radius = 4f;
+                }
+                else
+                {
+                    color = dotColor;
+                    radius = 2.5f;
+                }
+
                 drawList.AddCircleFilled(screenPos, radius, color);
             }
         }
     }
 
+    private void DrawBoxSelectRect(ImDrawListPtr drawList)
+    {
+        if (!_isBoxSelecting) return;
+
+        var mousePos = ImGui.GetMousePos();
+        uint borderColor = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.8f));
+        uint fillColor = ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.1f));
+        drawList.AddRectFilled(_boxSelectStart, mousePos, fillColor);
+        drawList.AddRect(_boxSelectStart, mousePos, borderColor);
+    }
+
     private static Vector2 ToNumerics(Microsoft.Xna.Framework.Vector2 v) => new(v.X, v.Y);
+    private static Microsoft.Xna.Framework.Vector2 ToXna(Vector2 v) => new(v.X, v.Y);
 }

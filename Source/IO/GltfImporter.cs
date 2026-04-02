@@ -81,8 +81,21 @@ public static class GltfImporter
                 if (verts[0] == verts[1] || verts[1] == verts[2] || verts[0] == verts[2])
                     continue;
                 var newFace = merged.AddFace(verts.ToArray());
-                var uv = obj.Mesh.GetFacePaletteUV(face);
-                merged.SetFacePaletteUV(newFace, uv);
+                if (obj.Mesh.HasPerVertexUVs)
+                {
+                    var srcEdges = face.GetEdges().ToList();
+                    var dstEdges = newFace.GetEdges().ToList();
+                    for (int ei = 0; ei < srcEdges.Count && ei < dstEdges.Count; ei++)
+                    {
+                        if (obj.Mesh.HalfEdgeUVs.TryGetValue(srcEdges[ei].Id, out var cuv))
+                            merged.SetCornerUV(dstEdges[ei], cuv);
+                    }
+                }
+                else
+                {
+                    var uv = obj.Mesh.GetFacePaletteUV(face);
+                    merged.SetFacePaletteUV(newFace, uv);
+                }
             }
         }
         merged.RecalculateNormals();
@@ -120,7 +133,8 @@ public static class GltfImporter
                 var mesh = new HalfEdgeMesh();
                 var positionToVertex = new Dictionary<(float, float, float), Vertex>();
                 var indexToVertex = new Dictionary<int, Vertex>();
-                var faceUVs = new List<System.Numerics.Vector2?>();
+                // Track per-corner UVs for each face: list of (uv0, uv1, uv2) per triangle
+                var faceCornerUVs = new List<(System.Numerics.Vector2?, System.Numerics.Vector2?, System.Numerics.Vector2?)>();
 
                 foreach (var primitive in node.Mesh.Primitives)
                 {
@@ -172,10 +186,15 @@ public static class GltfImporter
 
                             mesh.AddFace(v0, v1, v2);
 
-                            if (texCoords != null && idx0 < texCoords.Count)
-                                faceUVs.Add(texCoords[idx0]);
+                            if (texCoords != null)
+                            {
+                                var uv0 = idx0 < texCoords.Count ? texCoords[idx0] : (System.Numerics.Vector2?)null;
+                                var uv1 = idx1 < texCoords.Count ? texCoords[idx1] : (System.Numerics.Vector2?)null;
+                                var uv2 = idx2 < texCoords.Count ? texCoords[idx2] : (System.Numerics.Vector2?)null;
+                                faceCornerUVs.Add((uv0, uv1, uv2));
+                            }
                             else
-                                faceUVs.Add(null);
+                                faceCornerUVs.Add((null, null, null));
                         }
                     }
                     else
@@ -191,19 +210,30 @@ public static class GltfImporter
 
                             mesh.AddFace(v0, v1, v2);
 
-                            if (texCoords != null && i < texCoords.Count)
-                                faceUVs.Add(texCoords[i]);
+                            if (texCoords != null)
+                            {
+                                var uv0 = i < texCoords.Count ? texCoords[i] : (System.Numerics.Vector2?)null;
+                                var uv1 = i + 1 < texCoords.Count ? texCoords[i + 1] : (System.Numerics.Vector2?)null;
+                                var uv2 = i + 2 < texCoords.Count ? texCoords[i + 2] : (System.Numerics.Vector2?)null;
+                                faceCornerUVs.Add((uv0, uv1, uv2));
+                            }
                             else
-                                faceUVs.Add(null);
+                                faceCornerUVs.Add((null, null, null));
                         }
                     }
                 }
 
-                // Assign palette UVs
-                for (int i = 0; i < mesh.Faces.Count && i < faceUVs.Count; i++)
+                // Assign per-corner UVs to half-edges
+                for (int i = 0; i < mesh.Faces.Count && i < faceCornerUVs.Count; i++)
                 {
-                    if (faceUVs[i] is { } uv)
-                        mesh.SetFacePaletteUV(mesh.Faces[i], new Vector2(uv.X, uv.Y));
+                    var (uv0, uv1, uv2) = faceCornerUVs[i];
+                    var edges = mesh.Faces[i].GetEdges().ToList();
+                    if (uv0 is { } u0 && edges.Count > 0)
+                        mesh.SetCornerUV(edges[0], new Vector2(u0.X, u0.Y));
+                    if (uv1 is { } u1 && edges.Count > 1)
+                        mesh.SetCornerUV(edges[1], new Vector2(u1.X, u1.Y));
+                    if (uv2 is { } u2 && edges.Count > 2)
+                        mesh.SetCornerUV(edges[2], new Vector2(u2.X, u2.Y));
                 }
 
                 mesh.RecalculateNormals();

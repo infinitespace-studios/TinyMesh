@@ -80,8 +80,9 @@ public class GltfImportExportTests
 
             // GLB triangulates quads, so we need to check by matching UVs
             // Face 0 (quad) becomes triangles 0 and 1, face 1 becomes triangles 2 and 3
-            var uv0 = result.Mesh.GetFacePaletteUV(result.Mesh.Faces[0]);
-            var uv2 = result.Mesh.GetFacePaletteUV(result.Mesh.Faces[2]);
+            // glTF import now stores per-corner UVs; read the first corner of each face
+            var uv0 = result.Mesh.GetCornerUV(result.Mesh.Faces[0].Edge);
+            var uv2 = result.Mesh.GetCornerUV(result.Mesh.Faces[2].Edge);
 
             Assert.Equal(0.2f, uv0.X, 3);
             Assert.Equal(0.3f, uv0.Y, 3);

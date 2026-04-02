@@ -44,15 +44,35 @@ public static class ObjExporter
                 "v {0:G9} {1:G9} {2:G9}", v.Position.X, v.Position.Y, v.Position.Z));
         }
 
-        // Texture coordinates — one vt per face (all verts of a face share the same palette UV)
+        // Texture coordinates
         int vtIndex = 1;
-        var faceVtIndex = new Dictionary<int, int>();
-        foreach (var face in mesh.Faces)
+        var cornerVtIndices = new Dictionary<int, int>(); // halfEdge.Id → vt index
+        if (mesh.HasPerVertexUVs)
         {
-            var uv = mesh.GetFacePaletteUV(face);
-            writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                "vt {0:G9} {1:G9}", uv.X, uv.Y));
-            faceVtIndex[face.Id] = vtIndex++;
+            // Per-corner UVs: one vt per face corner (half-edge)
+            foreach (var face in mesh.Faces)
+            {
+                foreach (var he in face.GetEdges())
+                {
+                    var uv = mesh.GetCornerUV(he);
+                    writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                        "vt {0:G9} {1:G9}", uv.X, uv.Y));
+                    cornerVtIndices[he.Id] = vtIndex++;
+                }
+            }
+        }
+        else
+        {
+            // Palette UVs: one vt per face, all verts of a face share the same UV
+            foreach (var face in mesh.Faces)
+            {
+                var uv = mesh.GetFacePaletteUV(face);
+                writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                    "vt {0:G9} {1:G9}", uv.X, uv.Y));
+                foreach (var he in face.GetEdges())
+                    cornerVtIndices[he.Id] = vtIndex;
+                vtIndex++;
+            }
         }
 
         // Normals
@@ -68,9 +88,9 @@ public static class ObjExporter
         int normalIndex = 1;
         foreach (var face in mesh.Faces)
         {
-            int vt = faceVtIndex[face.Id];
-            var verts = face.GetVertices().ToList();
-            var parts = verts.Select(v => $"{vertexIndexMap[v.Id]}/{vt}/{normalIndex}");
+            var edges = face.GetEdges().ToList();
+            var parts = edges.Select(he =>
+                $"{vertexIndexMap[he.Origin.Id]}/{cornerVtIndices[he.Id]}/{normalIndex}");
             writer.WriteLine($"f {string.Join(' ', parts)}");
             normalIndex++;
         }
@@ -126,13 +146,31 @@ public static class ObjExporter
 
             // Texture coordinates
             int vtIndex = vtOffset + 1;
-            var faceVtIndex = new Dictionary<int, int>();
-            foreach (var face in mesh.Faces)
+            var cornerVtIndices = new Dictionary<int, int>();
+            if (mesh.HasPerVertexUVs)
             {
-                var uv = mesh.GetFacePaletteUV(face);
-                writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                    "vt {0:G9} {1:G9}", uv.X, uv.Y));
-                faceVtIndex[face.Id] = vtIndex++;
+                foreach (var face in mesh.Faces)
+                {
+                    foreach (var he in face.GetEdges())
+                    {
+                        var uv = mesh.GetCornerUV(he);
+                        writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                            "vt {0:G9} {1:G9}", uv.X, uv.Y));
+                        cornerVtIndices[he.Id] = vtIndex++;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var face in mesh.Faces)
+                {
+                    var uv = mesh.GetFacePaletteUV(face);
+                    writer.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                        "vt {0:G9} {1:G9}", uv.X, uv.Y));
+                    foreach (var he in face.GetEdges())
+                        cornerVtIndices[he.Id] = vtIndex;
+                    vtIndex++;
+                }
             }
 
             foreach (var face in mesh.Faces)
@@ -146,16 +184,16 @@ public static class ObjExporter
             int normalIndex = normalOffset + 1;
             foreach (var face in mesh.Faces)
             {
-                int vt = faceVtIndex[face.Id];
-                var verts = face.GetVertices().ToList();
-                var parts = verts.Select(v => $"{vertexIndexMap[v.Id]}/{vt}/{normalIndex}");
+                var edges = face.GetEdges().ToList();
+                var parts = edges.Select(he =>
+                    $"{vertexIndexMap[he.Origin.Id]}/{cornerVtIndices[he.Id]}/{normalIndex}");
                 writer.WriteLine($"f {string.Join(' ', parts)}");
                 normalIndex++;
             }
 
             vertexOffset += mesh.Vertices.Count;
             normalOffset += mesh.Faces.Count;
-            vtOffset += mesh.Faces.Count;
+            vtOffset = vtIndex - 1;
         }
 
         writer.Flush();

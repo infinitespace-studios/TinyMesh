@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### Features
+- **Interactive UV editing** — UV editor panel now supports selecting and transforming UV vertices. Click to select UV vertices (Shift+click for additive, drag for box select). Press G/S/R to move/scale/rotate selected UVs with live preview, left-click to confirm, Escape to cancel. Press P to pin vertices (pinned vertices skip transforms). All transforms are undoable via `UVTransformCommand`. Added `UVSelection` class in `Source/Editor/Texturing/` for tracking selected/pinned half-edge IDs. Selected vertices shown as larger yellow dots, pinned as blue, status bar shows current mode and selection count.
+- **Per-corner UV support in all I/O formats** — Updated `.tmesh` format to v5 with per-corner UV serialization (stored as face-index/corner-index pairs for ID-independent round-tripping). glTF export/import now reads and writes per-corner UVs from `HalfEdgeUVs` via `TEXCOORD_0`, with fallback to palette UVs when no per-corner UVs exist. OBJ export writes one `vt` per face corner when per-corner UVs are present (vs. one per face for palette mode), and import reads per-corner `vt` indices from `f v/vt/vn` lines. All formats maintain backward compatibility: v1–v4 `.tmesh` files load without per-corner UVs, and palette-only meshes export/import identically to before.
 - **UV unwrap undo/redo command** — Added `UVUnwrapCommand` in `Source/Core/Commands/` supporting all five projection methods (planar, box, cylindrical, spherical, reset) with full undo/redo via lightweight UV snapshot capture/restore (no full mesh snapshot needed). Wired into the debug server as the `uv_unwrap` remote command with `method` and `axis` parameters; uses selected faces in edit mode or all faces as fallback.
 
 ### Features

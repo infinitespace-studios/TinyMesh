@@ -142,8 +142,7 @@ public static class GltfExporter
         foreach (var face in mesh.Faces)
         {
             var verts = face.GetVertices().ToList();
-            var paletteUV = mesh.GetFacePaletteUV(face);
-            var uv = new Vector2(paletteUV.X, paletteUV.Y);
+            var edges = face.GetEdges().ToList();
 
             for (int i = 1; i < verts.Count - 1; i++)
             {
@@ -151,17 +150,33 @@ public static class GltfExporter
                 var p1 = vertexPositions[verts[i].Id];
                 var p2 = vertexPositions[verts[i + 1].Id];
 
+                Vector2 uv0, uv1, uv2;
+                if (mesh.HasPerVertexUVs)
+                {
+                    var xuv0 = mesh.GetCornerUV(edges[0]);
+                    var xuv1 = mesh.GetCornerUV(edges[i]);
+                    var xuv2 = mesh.GetCornerUV(edges[i + 1]);
+                    uv0 = new Vector2(xuv0.X, xuv0.Y);
+                    uv1 = new Vector2(xuv1.X, xuv1.Y);
+                    uv2 = new Vector2(xuv2.X, xuv2.Y);
+                }
+                else
+                {
+                    var paletteUV = mesh.GetFacePaletteUV(face);
+                    uv0 = uv1 = uv2 = new Vector2(paletteUV.X, paletteUV.Y);
+                }
+
                 var v0 = new VertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p0),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv0),
                     new GLTF.VertexTypes.VertexEmpty());
                 var v1 = new VertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p1),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv1),
                     new GLTF.VertexTypes.VertexEmpty());
                 var v2 = new VertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p2),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv2),
                     new GLTF.VertexTypes.VertexEmpty());
 
                 primitive.AddTriangle(v0, v1, v2);
@@ -244,8 +259,7 @@ public static class GltfExporter
         foreach (var face in mesh.Faces)
         {
             var verts = face.GetVertices().ToList();
-            var paletteUV = mesh.GetFacePaletteUV(face);
-            var uv = new Vector2(paletteUV.X, paletteUV.Y);
+            var edges = face.GetEdges().ToList();
 
             for (int i = 1; i < verts.Count - 1; i++)
             {
@@ -253,17 +267,33 @@ public static class GltfExporter
                 var p1 = vertexPositions[verts[i].Id];
                 var p2 = vertexPositions[verts[i + 1].Id];
 
+                Vector2 uv0, uv1, uv2;
+                if (mesh.HasPerVertexUVs)
+                {
+                    var xuv0 = mesh.GetCornerUV(edges[0]);
+                    var xuv1 = mesh.GetCornerUV(edges[i]);
+                    var xuv2 = mesh.GetCornerUV(edges[i + 1]);
+                    uv0 = new Vector2(xuv0.X, xuv0.Y);
+                    uv1 = new Vector2(xuv1.X, xuv1.Y);
+                    uv2 = new Vector2(xuv2.X, xuv2.Y);
+                }
+                else
+                {
+                    var paletteUV = mesh.GetFacePaletteUV(face);
+                    uv0 = uv1 = uv2 = new Vector2(paletteUV.X, paletteUV.Y);
+                }
+
                 var v0 = new SkinnedVertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p0),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv0),
                     GetVertexJoints(mesh, verts[0].Id, boneIdToJointIndex));
                 var v1 = new SkinnedVertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p1),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv1),
                     GetVertexJoints(mesh, verts[i].Id, boneIdToJointIndex));
                 var v2 = new SkinnedVertexGeometry(
                     new GLTF.VertexTypes.VertexPosition(p2),
-                    new GLTF.VertexTypes.VertexTexture1(uv),
+                    new GLTF.VertexTypes.VertexTexture1(uv2),
                     GetVertexJoints(mesh, verts[i + 1].Id, boneIdToJointIndex));
 
                 primitive.AddTriangle(v0, v1, v2);

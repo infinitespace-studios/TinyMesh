@@ -13,7 +13,7 @@ namespace TinyMesh.IO;
 public static class TinyMeshFormat
 {
     private static readonly byte[] MagicBytes = "TMSH"u8.ToArray();
-    private const int FormatVersion = 4;
+    private const int FormatVersion = 5;
 
     public static void Save(string path, Scene scene)
     {
@@ -69,15 +69,25 @@ public static class TinyMeshFormat
                     writer.Write(v.Id);
             }
 
-            // UV data placeholder: per-face UV count then pairs
-            foreach (var face in faces)
+            // Per-corner UVs (v5): count of entries, then (faceIndex, cornerIndex, u, v) tuples
             {
-                var faceVerts = face.GetVertices().ToList();
-                writer.Write(faceVerts.Count);
-                foreach (var _ in faceVerts)
+                var uvEntries = new List<(int faceIndex, int cornerIndex, float u, float v)>();
+                for (int fi = 0; fi < faces.Count; fi++)
                 {
-                    writer.Write(0f); // u
-                    writer.Write(0f); // v
+                    var edges = faces[fi].GetEdges().ToList();
+                    for (int ci = 0; ci < edges.Count; ci++)
+                    {
+                        if (mesh.HalfEdgeUVs.TryGetValue(edges[ci].Id, out var uv))
+                            uvEntries.Add((fi, ci, uv.X, uv.Y));
+                    }
+                }
+                writer.Write(uvEntries.Count);
+                foreach (var (fi, ci, u, v) in uvEntries)
+                {
+                    writer.Write(fi);
+                    writer.Write(ci);
+                    writer.Write(u);
+                    writer.Write(v);
                 }
             }
 
@@ -207,15 +217,44 @@ public static class TinyMeshFormat
                 mesh.AddFace(faceVerts);
             }
 
-            // Read UV data (skip for now)
-            for (int i = 0; i < faceCount; i++)
+            // Read UV data
+            if (version <= 4)
             {
-                int uvCount = reader.ReadInt32();
-                ValidateCount(uvCount, 1_000, "UV count per face");
-                for (int j = 0; j < uvCount; j++)
+                // v1-v4: skip placeholder UV data (per-face UV count then pairs of zeros)
+                for (int i = 0; i < faceCount; i++)
                 {
-                    reader.ReadSingle(); // u
-                    reader.ReadSingle(); // v
+                    int uvCount = reader.ReadInt32();
+                    ValidateCount(uvCount, 1_000, "UV count per face");
+                    for (int j = 0; j < uvCount; j++)
+                    {
+                        reader.ReadSingle(); // u
+                        reader.ReadSingle(); // v
+                    }
+                }
+            }
+            else
+            {
+                // v5+: per-corner UVs stored as (faceIndex, cornerIndex, u, v) tuples
+                int uvEntryCount = reader.ReadInt32();
+                ValidateCount(uvEntryCount, 10_000_000, "per-corner UV entry count");
+                var pendingUVs = new List<(int faceIndex, int cornerIndex, float u, float v)>(uvEntryCount);
+                for (int i = 0; i < uvEntryCount; i++)
+                {
+                    int fi = reader.ReadInt32();
+                    int ci = reader.ReadInt32();
+                    float u = reader.ReadSingle();
+                    float v = reader.ReadSingle();
+                    pendingUVs.Add((fi, ci, u, v));
+                }
+                // Apply UVs to the newly created half-edges
+                foreach (var (fi, ci, u, v) in pendingUVs)
+                {
+                    if (fi >= 0 && fi < mesh.Faces.Count)
+                    {
+                        var edges = mesh.Faces[fi].GetEdges().ToList();
+                        if (ci >= 0 && ci < edges.Count)
+                            mesh.SetCornerUV(edges[ci], new Vector2(u, v));
+                    }
                 }
             }
 
