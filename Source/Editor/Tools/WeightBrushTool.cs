@@ -30,6 +30,10 @@ public class WeightBrushTool : ITool
     public float Falloff { get; set; } = 1.0f; // 0=sharp edge, 1=smooth falloff
     public WeightBrushMode BrushMode { get; set; } = WeightBrushMode.Add;
     public int ActiveBoneId { get; set; } = -1;
+    public bool SymmetryEnabled { get; set; }
+    public MirrorAxis SymmetryAxis { get; set; } = MirrorAxis.X;
+
+    private const float SymmetryTolerance = 0.001f;
 
     private readonly CommandStack _commandStack;
     private Viewport _viewport;
@@ -124,10 +128,22 @@ public class WeightBrushTool : ITool
     }
 
     /// Apply the brush centered at a world position. Affects all vertices within radius.
+    /// When symmetry is enabled, the brush is also applied at the mirrored position.
     public void ApplyBrush(HalfEdgeMesh mesh, Vector3 center)
     {
         if (ActiveBoneId < 0) return;
 
+        ApplyBrushAtPosition(mesh, center);
+
+        if (SymmetryEnabled)
+        {
+            var mirroredCenter = MirrorPosition(center, SymmetryAxis);
+            ApplyBrushAtPosition(mesh, mirroredCenter);
+        }
+    }
+
+    private void ApplyBrushAtPosition(HalfEdgeMesh mesh, Vector3 center)
+    {
         foreach (var vertex in mesh.Vertices)
         {
             float dist = Vector3.Distance(vertex.Position, center);
@@ -153,7 +169,6 @@ public class WeightBrushTool : ITool
                     newWeight = MathHelper.Clamp(currentWeight - influence, 0f, 1f);
                     break;
                 case WeightBrushMode.Smooth:
-                    // Average with neighboring vertex weights
                     float avg = ComputeNeighborAverage(mesh, vertex, ActiveBoneId);
                     newWeight = MathHelper.Lerp(currentWeight, avg, influence);
                     break;
@@ -166,6 +181,17 @@ public class WeightBrushTool : ITool
             bw.Normalize();
             mesh.VertexWeights[vertex.Id] = bw;
         }
+    }
+
+    private static Vector3 MirrorPosition(Vector3 pos, MirrorAxis axis)
+    {
+        return axis switch
+        {
+            MirrorAxis.X => new Vector3(-pos.X, pos.Y, pos.Z),
+            MirrorAxis.Y => new Vector3(pos.X, -pos.Y, pos.Z),
+            MirrorAxis.Z => new Vector3(pos.X, pos.Y, -pos.Z),
+            _ => pos
+        };
     }
 
     /// Apply brush to all vertices of specified faces (face-based painting).

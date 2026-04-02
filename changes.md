@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Features
+- **Viewport tab system** — Added a tab bar at the top of the 3D viewport area with "3D Viewport" and "UV Editor" tabs. The UV Editor tab is only available in Edit mode and shows a placeholder overlay. Includes `ViewportTab` enum in EditorState, a View menu toggle for the UV Editor, and automatic fallback to 3D Viewport when leaving Edit mode. 3D rendering is skipped when the UV Editor tab is active.
 - **UV projection/unwrapping algorithms** — Added `UVUnwrapper` static class in `Source/Editor/Texturing/` with five projection methods: `PlanarProject` (axis-aligned planar mapping), `BoxProject` (6-axis box mapping choosing best axis per face normal), `CylindricalProject` (cylindrical projection around Y axis), `SphericalProject` (longitude/latitude spherical mapping), and `PerFaceReset` (each face gets its own UV island in a grid layout). All methods operate on arbitrary face subsets and store results via per-corner UVs (`HalfEdgeUVs`). Includes `ProjectionAxis` enum for planar axis selection.
 - **Weight paint undo/redo** — WeightBrushTool now records paint strokes as undoable commands via WeightPaintCommand. Each mouse-down-to-mouse-up stroke captures before/after vertex weight snapshots and pushes to the CommandStack, enabling full Ctrl+Z/Ctrl+Y support during weight painting.
 - **Per-face-corner UV storage** — Added `HalfEdgeUVs` dictionary to `HalfEdgeMesh` for storing UV coordinates per half-edge (face corner). Enables UV seams where a single vertex can have different UVs on different faces. Includes `GetCornerUV`/`SetCornerUV` for individual corners, `GetFaceCornerUVs`/`SetFaceCornerUVs` for whole faces, with automatic fallback to palette UVs. `MeshSnapshot` capture/restore preserves corner UVs for undo/redo support.
@@ -10,6 +11,7 @@
 - **Per-object texture support** — Added `Texture` property to `SceneObject` for assigning custom textures per object (null defaults to palette mode). Added `UsesPaletteMode` convenience property. Created `TextureManager` class in `Source/Editor/Texturing/` for loading, caching, and assigning textures to scene objects.
 
 ### Improvements
+- **MeshRenderer per-corner UV and custom texture support** — `BuildBuffers` now reads per-corner UVs from `HalfEdgeUVs` (via `GetCornerUV`) when available, falling back to the existing palette UV path. `DrawScene` binds each object's custom texture (with `LinearWrap` filtering) or the palette texture (with `PointClamp` filtering) per-object in both the main and mirror solid passes.
 - **Click-to-apply palette colors** — Clicking a color on the palette texture now immediately applies it to the selection, removing the extra "Apply to Selection" button step. Much more intuitive workflow for painting faces.
 
 ### Features

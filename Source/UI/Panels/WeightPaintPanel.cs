@@ -15,6 +15,7 @@ public static class WeightPaintPanel
     private static float _brushFalloff = 1.0f;
     private static int _brushModeIndex;
     private static readonly string[] BrushModeNames = { "Add", "Subtract", "Smooth" };
+    private static readonly string[] _axisNames = { "X", "Y", "Z" };
 
     public static void Render(EditorState editorState, WeightBrushTool brushTool)
     {
@@ -102,6 +103,27 @@ public static class WeightPaintPanel
         {
             if (brushTool != null)
                 brushTool.Falloff = _brushFalloff;
+        }
+
+        ImGui.Spacing();
+        ImGui.TextColored(Theme.TextMuted, "SYMMETRY");
+        ImGui.Separator();
+
+        bool symmetry = brushTool?.SymmetryEnabled ?? false;
+        if (ImGui.Checkbox("Mirror Painting", ref symmetry))
+        {
+            if (brushTool != null)
+                brushTool.SymmetryEnabled = symmetry;
+        }
+
+        if (symmetry)
+        {
+            int axisIndex = (int)(brushTool?.SymmetryAxis ?? MirrorAxis.X);
+            if (ImGui.Combo("Mirror Axis", ref axisIndex, _axisNames, _axisNames.Length))
+            {
+                if (brushTool != null)
+                    brushTool.SymmetryAxis = (MirrorAxis)axisIndex;
+            }
         }
 
         ImGui.Spacing();

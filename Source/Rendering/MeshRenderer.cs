@@ -81,28 +81,53 @@ namespace TinyMesh.Rendering
             var solidVertices = new List<VertexPositionNormalTexture>();
             var solidIndices = new List<short>();
 
+            bool useCornerUVs = mesh.HasPerVertexUVs;
             var faceVerts = new List<Vertex>();
+            var faceEdges = new List<HalfEdge>();
 
             foreach (var face in mesh.Faces)
             {
-                faceVerts.Clear();
-                foreach (var v in face.GetVertices())
-                    faceVerts.Add(v);
-                if (faceVerts.Count < 3) continue;
-
                 var normal = face.Normal;
-                var faceUV = mesh.GetFacePaletteUV(face);
                 int baseIndex = solidVertices.Count;
 
-                foreach (var v in faceVerts)
-                    solidVertices.Add(new VertexPositionNormalTexture(v.Position, normal, faceUV));
-
-                // Fan triangulation from first vertex
-                for (int i = 1; i < faceVerts.Count - 1; i++)
+                if (useCornerUVs)
                 {
-                    solidIndices.Add((short)baseIndex);
-                    solidIndices.Add((short)(baseIndex + i));
-                    solidIndices.Add((short)(baseIndex + i + 1));
+                    faceEdges.Clear();
+                    foreach (var he in face.GetEdges())
+                        faceEdges.Add(he);
+                    if (faceEdges.Count < 3) continue;
+
+                    foreach (var he in faceEdges)
+                    {
+                        var uv = mesh.GetCornerUV(he);
+                        solidVertices.Add(new VertexPositionNormalTexture(he.Origin.Position, normal, uv));
+                    }
+
+                    for (int i = 1; i < faceEdges.Count - 1; i++)
+                    {
+                        solidIndices.Add((short)baseIndex);
+                        solidIndices.Add((short)(baseIndex + i));
+                        solidIndices.Add((short)(baseIndex + i + 1));
+                    }
+                }
+                else
+                {
+                    faceVerts.Clear();
+                    foreach (var v in face.GetVertices())
+                        faceVerts.Add(v);
+                    if (faceVerts.Count < 3) continue;
+
+                    var faceUV = mesh.GetFacePaletteUV(face);
+
+                    foreach (var v in faceVerts)
+                        solidVertices.Add(new VertexPositionNormalTexture(v.Position, normal, faceUV));
+
+                    for (int i = 1; i < faceVerts.Count - 1; i++)
+                    {
+                        solidIndices.Add((short)baseIndex);
+                        solidIndices.Add((short)(baseIndex + i));
+                        solidIndices.Add((short)(baseIndex + i + 1));
+                    }
                 }
             }
 
@@ -227,6 +252,12 @@ namespace TinyMesh.Rendering
                     _graphicsDevice.Indices = buffers.SolidIB;
                     _flatShadingEffect.Parameters["World"]?.SetValue(obj.WorldTransform);
 
+                    var texture = obj.Texture ?? PaletteTexture;
+                    _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(texture);
+                    _graphicsDevice.SamplerStates[0] = obj.Texture != null
+                        ? SamplerState.LinearWrap
+                        : SamplerState.PointClamp;
+
                     if (obj.MirrorEnabled)
                     {
                         _flatShadingEffect.CurrentTechnique = _flatShadingEffect.Techniques["FlatShaded"];
@@ -304,6 +335,13 @@ namespace TinyMesh.Rendering
                     _graphicsDevice.SetVertexBuffer(buffers.SolidVB);
                     _graphicsDevice.Indices = buffers.SolidIB;
                     _flatShadingEffect.Parameters["World"]?.SetValue(mirrorTransform);
+
+                    var mirrorTexture = obj.Texture ?? PaletteTexture;
+                    _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(mirrorTexture);
+                    _graphicsDevice.SamplerStates[0] = obj.Texture != null
+                        ? SamplerState.LinearWrap
+                        : SamplerState.PointClamp;
+
                     _flatShadingEffect.Parameters["TintColor"]?.SetValue(new Vector4(0.7f, 0.85f, 1.0f, 0.6f));
                     _flatShadingEffect.Parameters["ClipPlane"]?.SetValue(mirrorClipPlane);
 
@@ -315,6 +353,8 @@ namespace TinyMesh.Rendering
                 }
 
                 _flatShadingEffect.Parameters["TintColor"]?.SetValue(defaultTint);
+                _flatShadingEffect.Parameters["PaletteTexture"]?.SetValue(PaletteTexture);
+                _graphicsDevice.SamplerStates[0] = SamplerState.PointClamp;
             }
 
             // Pass 4: All mirror wireframe previews — Clip technique

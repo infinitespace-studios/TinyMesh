@@ -92,6 +92,8 @@ public static class DockLayout
 
         SidebarPanel.Render(editorState, imGuiRenderer);
 
+        RenderViewportTabBar(editorState);
+
         TimelinePanel.Render(editorState);
         StatusBar.Render(editorState, _fps);
         RenderViewportContextMenu(editorState);
@@ -430,6 +432,13 @@ public static class DockLayout
             {
                 editorState.SidebarVisible = !editorState.SidebarVisible;
             }
+            if (ImGui.MenuItem("UV Editor", null, editorState.ActiveViewportTab == ViewportTab.UVEditor,
+                editorState.CurrentMode == EditorMode.Edit))
+            {
+                editorState.ActiveViewportTab = editorState.ActiveViewportTab == ViewportTab.UVEditor
+                    ? ViewportTab.Viewport3D
+                    : ViewportTab.UVEditor;
+            }
             ImGui.Separator();
             if (ImGui.MenuItem("Reset Layout"))
             {
@@ -446,6 +455,88 @@ public static class DockLayout
         }
 
         ImGui.EndMainMenuBar();
+    }
+
+    private static void RenderViewportTabBar(EditorState editorState)
+    {
+        // Force back to 3D viewport if not in Edit mode
+        if (editorState.CurrentMode != EditorMode.Edit &&
+            editorState.ActiveViewportTab == ViewportTab.UVEditor)
+        {
+            editorState.ActiveViewportTab = ViewportTab.Viewport3D;
+        }
+
+        // Position the tab bar at the top of the central viewport area
+        var viewport = ImGui.GetMainViewport();
+        float menuBarHeight = ImGui.GetFrameHeight();
+        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + menuBarHeight));
+        ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, 0));
+
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(4, 2));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
+        ImGui.Begin("##ViewportTabs",
+            ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse
+            | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoNavFocus);
+
+        if (ImGui.BeginTabBar("ViewportTabs"))
+        {
+            if (ImGui.BeginTabItem("3D Viewport"))
+            {
+                editorState.ActiveViewportTab = ViewportTab.Viewport3D;
+                ImGui.EndTabItem();
+            }
+
+            if (editorState.CurrentMode == EditorMode.Edit)
+            {
+                if (ImGui.BeginTabItem("UV Editor"))
+                {
+                    editorState.ActiveViewportTab = ViewportTab.UVEditor;
+                    ImGui.EndTabItem();
+                }
+            }
+
+            ImGui.EndTabBar();
+        }
+
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+
+        // When UV Editor tab is active, overlay the viewport with placeholder content
+        if (editorState.ActiveViewportTab == ViewportTab.UVEditor)
+        {
+            RenderUVEditorOverlay(editorState);
+        }
+    }
+
+    private static void RenderUVEditorOverlay(EditorState editorState)
+    {
+        var viewport = ImGui.GetMainViewport();
+        float menuBarHeight = ImGui.GetFrameHeight();
+        float tabBarHeight = ImGui.GetFrameHeight() + 8;
+        float yOffset = menuBarHeight + tabBarHeight;
+
+        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + yOffset));
+        ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, viewport.WorkSize.Y - yOffset));
+
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, new Vector4(0.15f, 0.15f, 0.15f, 1.0f));
+        ImGui.Begin("##UVEditorOverlay",
+            ImGuiWindowFlags.NoTitleBar | ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove
+            | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoSavedSettings
+            | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse
+            | ImGuiWindowFlags.NoBringToFrontOnFocus);
+
+        var contentSize = ImGui.GetContentRegionAvail();
+        var text = "UV Editor — Coming Soon";
+        var textSize = ImGui.CalcTextSize(text);
+        ImGui.SetCursorPos(new Vector2(
+            (contentSize.X - textSize.X) * 0.5f,
+            (contentSize.Y - textSize.Y) * 0.5f));
+        ImGui.TextColored(new Vector4(0.6f, 0.6f, 0.6f, 1.0f), text);
+
+        ImGui.End();
+        ImGui.PopStyleColor();
     }
 
     private static void RenderViewportContextMenu(EditorState editorState)

@@ -45,11 +45,18 @@ public enum EditMode
     Face
 }
 
+public enum ViewportTab
+{
+    Viewport3D,
+    UVEditor
+}
+
 public class EditorState : IDisposable
 {
     public EditorMode CurrentMode { get; set; } = EditorMode.Object;
     public EditMode CurrentEditMode { get; set; } = EditMode.Vertex;
     public MeshDisplayMode DisplayMode { get; set; } = MeshDisplayMode.Solid;
+    public ViewportTab ActiveViewportTab { get; set; } = ViewportTab.Viewport3D;
 
     /// <summary>
     /// Sets the edit mode, converting the current selection to match.
@@ -791,6 +798,14 @@ public class EditorState : IDisposable
         var gd = _game.GraphicsDevice;
 
         ViewportPanel.Begin(gd);
+
+        // Skip 3D rendering when UV Editor tab is active
+        if (ActiveViewportTab == ViewportTab.UVEditor)
+        {
+            ViewportPanel.End(gd);
+            return;
+        }
+
         GridRenderer.Draw(Camera);
         MeshRenderer.DisplayMode = DisplayMode;
         MeshRenderer.DrawScene(Scene, Camera);
