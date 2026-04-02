@@ -11,6 +11,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **Drag-drop crash in Scene Hierarchy** — null pointer dereference when dragging objects in the tree view (AcceptDragDropPayload returns null during preview frames)
 
 ### Added
+- **Per-vertex UV system** — per-face-corner UVs stored on half-edges, supporting UV seams
+  - `HalfEdgeUVs` dictionary with `GetCornerUV`/`SetCornerUV`/`GetFaceCornerUVs` helpers
+  - Backward compatible: meshes without per-corner UVs fall back to palette mode
+  - MeshSnapshot captures and restores corner UVs for undo/redo
+- **Custom texture support** — per-object `Texture` property with `TextureManager` for loading arbitrary images
+  - MeshRenderer binds custom textures with `LinearWrap` filtering, palette with `PointClamp`
+- **UV unwrapping algorithms** — 5 projection methods in `UVUnwrapper`:
+  - Planar (X/Y/Z axis), Box (auto-selects best axis per face), Cylindrical, Spherical, Per-face reset
+  - `UVUnwrapCommand` for full undo/redo support
+  - Debug server command: `uv_unwrap` with method and axis args
+- **Viewport tab system** — main viewport area has "3D Viewport" and "UV Editor" tabs
+  - UV Editor tab available in Edit mode, auto-reverts when leaving Edit mode
+  - View menu toggle for UV Editor
+- **2D UV Editor** — full-viewport interactive UV editing panel
+  - Checkerboard background, UV wireframe overlay, vertex dots with selection highlighting
+  - Pan/zoom navigation (MMB drag, scroll wheel)
+  - Click/Shift+click/box-select for UV vertex selection
+  - G (move), S (scale), R (rotate) transforms with live preview and undo/redo
+  - P key to pin/unpin vertices (pinned vertices skip transforms)
+  - UV coordinate status bar
+- **Weight painting undo/redo** — `WeightPaintCommand` wired into `WeightBrushTool`, captures per-stroke
+- **Symmetry weight painting** — mirror painting across X/Y/Z axis with automatic mirrored vertex lookup
+- **Auto-weight from bones** — envelope method (inverse bone-segment distance) with configurable falloff
+  - "Auto Weights" button in WeightPaintPanel
+  - Debug server command: `auto_weights`
+- **I/O updates for per-corner UVs**
+  - `.tmesh` v5 format with per-corner UV serialization (backward compatible with v1-v4)
+  - glTF export/import uses per-corner UVs in TEXCOORD_0
+  - OBJ export/import supports `vt` lines and `f v/vt/vn` format
 - **Transform commands** for debug server: `set_position`, `set_rotation`, `set_scale` — directly set object transforms by name or active object
 - **Scene Hierarchy / Parenting** — parent meshes to one another for hierarchical scene organization
   - SceneObject now has Parent/Children properties with computed WorldTransform
