@@ -22,6 +22,7 @@ public static class DockLayout
     private static float _fpsTimer;
     private static int _frameCount;
     private static readonly FileDialog _fileDialog = new();
+    private static readonly UVEditorPanel _uvEditorPanel = new();
     private static string _currentFilePath;
     private static uint _dockspaceId;
 
@@ -527,13 +528,7 @@ public static class DockLayout
             | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoCollapse
             | ImGuiWindowFlags.NoBringToFrontOnFocus);
 
-        var contentSize = ImGui.GetContentRegionAvail();
-        var text = "UV Editor — Coming Soon";
-        var textSize = ImGui.CalcTextSize(text);
-        ImGui.SetCursorPos(new Vector2(
-            (contentSize.X - textSize.X) * 0.5f,
-            (contentSize.Y - textSize.Y) * 0.5f));
-        ImGui.TextColored(new Vector4(0.6f, 0.6f, 0.6f, 1.0f), text);
+        _uvEditorPanel.Render(editorState);
 
         ImGui.End();
         ImGui.PopStyleColor();
