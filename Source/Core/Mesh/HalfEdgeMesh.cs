@@ -30,6 +30,11 @@ public class HalfEdgeMesh
     public Dictionary<int, Vector2> FacePaletteUVs { get; } = new();
     public Dictionary<int, BoneWeight> VertexWeights { get; } = new();
 
+    // Per-face-corner UVs: halfEdgeId → UV coordinate
+    public Dictionary<int, Vector2> HalfEdgeUVs { get; } = new();
+
+    public bool HasPerVertexUVs => HalfEdgeUVs.Count > 0;
+
     private static readonly Color DefaultFaceColor = new(0.42f, 0.45f, 0.50f); // Theme.MeshFaceDefault
 
     public Color GetFaceColor(Face f)
@@ -53,6 +58,45 @@ public class HalfEdgeMesh
     public Vector2 GetFacePaletteUV(Face f)
     {
         return FacePaletteUVs.TryGetValue(f.Id, out var uv) ? uv : DefaultPaletteUV;
+    }
+
+    /// <summary>
+    /// Get UV for a face corner (half-edge origin vertex for that face).
+    /// Falls back to face palette UV if no per-corner UV is set.
+    /// </summary>
+    public Vector2 GetCornerUV(HalfEdge he)
+    {
+        if (HalfEdgeUVs.TryGetValue(he.Id, out var uv))
+            return uv;
+        if (he.Face != null)
+            return GetFacePaletteUV(he.Face);
+        return DefaultPaletteUV;
+    }
+
+    public void SetCornerUV(HalfEdge he, Vector2 uv)
+    {
+        HalfEdgeUVs[he.Id] = uv;
+    }
+
+    /// <summary>
+    /// Get all corner UVs for a face in winding order.
+    /// </summary>
+    public List<Vector2> GetFaceCornerUVs(Face f)
+    {
+        var uvs = new List<Vector2>();
+        foreach (var he in f.GetEdges())
+            uvs.Add(GetCornerUV(he));
+        return uvs;
+    }
+
+    /// <summary>
+    /// Set all corner UVs for a face. List count must match face vertex count.
+    /// </summary>
+    public void SetFaceCornerUVs(Face f, List<Vector2> uvs)
+    {
+        var edges = f.GetEdges().ToList();
+        for (int i = 0; i < edges.Count && i < uvs.Count; i++)
+            HalfEdgeUVs[edges[i].Id] = uvs[i];
     }
 
     public Vertex AddVertex(Vector3 position)
@@ -334,6 +378,7 @@ public class HalfEdgeMesh
         _halfEdgeById.Clear();
         FaceColors.Clear();
         FacePaletteUVs.Clear();
+        HalfEdgeUVs.Clear();
         _nextVertexId = 0;
         _nextHalfEdgeId = 0;
         _nextFaceId = 0;
