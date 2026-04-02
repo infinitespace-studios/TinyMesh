@@ -9,6 +9,7 @@ using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor;
 using TinyMesh.Editor.Selection;
+using TinyMesh.Editor.Texturing;
 using TinyMesh.Input;
 using TinyMesh.Rendering;
 using TinyMesh.UI.Panels;
@@ -95,6 +96,9 @@ public static class RemoteCommandHandler
 
                 // --- Wireframe ---
                 "toggle_wireframe" => ToggleWireframe(state),
+
+                // --- Weights ---
+                "auto_weights" => AutoWeightsCmd(state, args),
 
                 // --- Hierarchy ---
                 "set_parent"        => SetParentCmd(state, args),
@@ -418,6 +422,25 @@ public static class RemoteCommandHandler
     {
         state.MeshRenderer.EnableWireframe = !state.MeshRenderer.EnableWireframe;
         return Ok("toggle_wireframe", $"Wireframe: {state.MeshRenderer.EnableWireframe}");
+    }
+
+    #endregion
+
+    #region Weights
+
+    private static CommandResult AutoWeightsCmd(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var obj = state.Scene.ActiveObject;
+        if (obj == null) return Fail("auto_weights", "No active object");
+        if (obj.Mesh == null) return Fail("auto_weights", "Active object has no mesh");
+        if (obj.Armature == null) return Fail("auto_weights", "Active object has no armature");
+
+        float falloff = GetFloatArg(args, "falloff", 2.0f);
+        AutoWeights.Generate(obj.Mesh, obj.Armature, null, falloff);
+        state.MeshRenderer.MarkDirty(obj);
+
+        int vertCount = obj.Mesh.VertexWeights.Count;
+        return Ok("auto_weights", $"Generated weights for {vertCount} vertices", new { vertices = vertCount });
     }
 
     #endregion
@@ -887,6 +910,7 @@ public static class RemoteCommandHandler
             new { command = "delete_object", description = "Delete active or named object", args = new { name = "string (optional)" } },
             new { command = "scene_clear", description = "Remove all objects from scene" },
             new { command = "toggle_wireframe", description = "Toggle wireframe rendering" },
+            new { command = "auto_weights", description = "Auto-assign vertex weights from bone proximity", args = new { falloff = "float (default 2.0, higher = sharper)" } },
             new { command = "set_position", description = "Set object position", args = new { name = "string (optional, defaults to active)", x = "float", y = "float", z = "float" } },
             new { command = "set_rotation", description = "Set object rotation (degrees)", args = new { name = "string (optional)", x = "float", y = "float", z = "float" } },
             new { command = "set_scale", description = "Set object scale", args = new { name = "string (optional)", x = "float", y = "float", z = "float" } },

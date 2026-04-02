@@ -1,4 +1,5 @@
 using Microsoft.Xna.Framework;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor.Tools;
@@ -12,7 +13,7 @@ public class WeightPaintTests
     public void ApplyBrush_AddMode_SetsWeight()
     {
         var mesh = PrimitiveFactory.CreatePlane();
-        var tool = new WeightBrushTool { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 0.5f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 0.5f };
         tool.ApplyBrush(mesh, Vector3.Zero);
 
         // All vertices should have some weight for bone 0
@@ -36,7 +37,7 @@ public class WeightPaintTests
             mesh.VertexWeights[v.Id] = bw;
         }
 
-        var tool = new WeightBrushTool { ActiveBoneId = 0, BrushMode = WeightBrushMode.Subtract, Radius = 10f, Strength = 0.3f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = 0, BrushMode = WeightBrushMode.Subtract, Radius = 10f, Strength = 0.3f };
         tool.ApplyBrush(mesh, Vector3.Zero);
 
         foreach (var v in mesh.Vertices)
@@ -50,7 +51,7 @@ public class WeightPaintTests
     public void ApplyBrush_OutOfRadius_NotAffected()
     {
         var mesh = PrimitiveFactory.CreatePlane();
-        var tool = new WeightBrushTool { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 0.001f, Strength = 1.0f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 0.001f, Strength = 1.0f };
         tool.ApplyBrush(mesh, new Vector3(100, 0, 100));
 
         // All vertices are at the origin area, brush is far away
@@ -65,7 +66,7 @@ public class WeightPaintTests
     public void ApplyBrushToFaces_SetsWeightOnFaceVertices()
     {
         var mesh = PrimitiveFactory.CreatePlane();
-        var tool = new WeightBrushTool { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Strength = 0.5f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Strength = 0.5f };
         var faces = new[] { mesh.Faces[0] };
         tool.ApplyBrushToFaces(mesh, faces);
 
@@ -80,7 +81,7 @@ public class WeightPaintTests
     public void ApplyBrush_NormalizesWeights()
     {
         var mesh = PrimitiveFactory.CreatePlane();
-        var tool = new WeightBrushTool { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 0.5f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = 0, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 0.5f };
         tool.ApplyBrush(mesh, Vector3.Zero);
 
         foreach (var v in mesh.Vertices)
@@ -105,7 +106,7 @@ public class WeightPaintTests
     public void ApplyBrush_NoBoneId_DoesNothing()
     {
         var mesh = PrimitiveFactory.CreatePlane();
-        var tool = new WeightBrushTool { ActiveBoneId = -1, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 1.0f };
+        var tool = new WeightBrushTool(new CommandStack()) { ActiveBoneId = -1, BrushMode = WeightBrushMode.Add, Radius = 10f, Strength = 1.0f };
         tool.ApplyBrush(mesh, Vector3.Zero);
 
         Assert.Empty(mesh.VertexWeights);

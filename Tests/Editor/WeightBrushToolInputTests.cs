@@ -2,6 +2,7 @@ using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using TinyMesh.Core.Commands;
 using TinyMesh.Core.Mesh;
 using TinyMesh.Core.Primitives;
 using TinyMesh.Editor.Selection;
@@ -28,7 +29,7 @@ public class WeightBrushToolInputTests
         foreach (var v in _mesh.Vertices)
             _mesh.VertexWeights[v.Id] = new BoneWeight();
 
-        _tool = new WeightBrushTool();
+        _tool = new WeightBrushTool(new CommandStack());
         _tool.SetViewport(new Viewport(0, 0, 800, 600));
         _tool.OnActivate();
     }
@@ -172,7 +173,7 @@ public class WeightBrushToolInputTests
     [Fact]
     public void OnActivate_SetsIsActive()
     {
-        var tool = new WeightBrushTool();
+        var tool = new WeightBrushTool(new CommandStack());
         Assert.False(tool.IsActive);
 
         tool.OnActivate();

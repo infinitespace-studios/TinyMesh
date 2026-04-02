@@ -2,6 +2,7 @@ using System.Numerics;
 using ImGuiNET;
 using TinyMesh.Editor;
 using TinyMesh.Editor.Tools;
+using TinyMesh.Editor.Texturing;
 using TinyMesh.Core.Mesh;
 using TinyMesh.UI;
 
@@ -126,6 +127,12 @@ public static class WeightPaintPanel
         if (ImGui.Button("Clear All Weights"))
         {
             active.Mesh?.VertexWeights.Clear();
+        }
+
+        // Auto weights from bones
+        if (ImGui.Button("Auto Weights From Bones") && active.Mesh != null)
+        {
+            AutoWeights.Generate(active.Mesh, armature);
         }
 
         // Flood fill selected bone
