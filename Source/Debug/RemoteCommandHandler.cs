@@ -70,6 +70,7 @@ public static class RemoteCommandHandler
                 "flip_normals" => MeshOp_FlipNormals(state),
                 "merge_vertices" => MeshOp_Merge(state, args),
                 "duplicate"    => MeshOp_Duplicate(state),
+                "uv_unwrap"    => MeshOp_UVUnwrap(state, args),
 
                 // --- Undo/Redo ---
                 "undo"         => DoUndo(state),
@@ -317,6 +318,32 @@ public static class RemoteCommandHandler
         state.CommandStack.Execute(cmd);
         MarkDirty(state);
         return Ok("duplicate", $"Duplicated {faces.Count} face(s)", new { newFaceCount = mesh.Faces.Count });
+    }
+
+    private static CommandResult MeshOp_UVUnwrap(EditorState state, Dictionary<string, JsonElement> args)
+    {
+        var mesh = state.Scene.ActiveObject?.Mesh;
+        if (mesh == null) return Fail("uv_unwrap", "No active mesh");
+
+        var method = GetStringArg(args, "method") ?? "box";
+        var axisStr = GetStringArg(args, "axis") ?? "y";
+        var axis = axisStr.ToLower() switch
+        {
+            "x" => ProjectionAxis.X,
+            "z" => ProjectionAxis.Z,
+            _ => ProjectionAxis.Y
+        };
+
+        var faces = state.CurrentMode == EditorMode.Edit
+            ? state.SelectionManager.GetSelectedFaces(mesh).ToList()
+            : new List<Face>();
+        if (faces.Count == 0)
+            faces = mesh.Faces.ToList();
+
+        var cmd = new UVUnwrapCommand(mesh, faces, method, axis);
+        state.CommandStack.Execute(cmd);
+        MarkDirty(state);
+        return Ok("uv_unwrap", $"UV unwrap ({method}) applied to {faces.Count} face(s)");
     }
 
     private static void MarkDirty(EditorState state)
@@ -897,6 +924,7 @@ public static class RemoteCommandHandler
             new { command = "flip_normals", description = "Flip normals on selected faces" },
             new { command = "merge_vertices", description = "Merge selected vertices", args = new { mode = "center|first|last" } },
             new { command = "duplicate", description = "Duplicate selected faces" },
+            new { command = "uv_unwrap", description = "UV unwrap selected/all faces", args = new { method = "box|planar|cylindrical|spherical|reset", axis = "x|y|z (for planar)" } },
             new { command = "undo", description = "Undo last action" },
             new { command = "redo", description = "Redo last undone action" },
             new { command = "camera_orbit", description = "Orbit camera", args = new { yaw = "degrees", pitch = "degrees" } },
