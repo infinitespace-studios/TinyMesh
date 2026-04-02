@@ -32,20 +32,19 @@ public class WeightSymmetryTests
     [Fact]
     public void SymmetryPaint_MirrorsAcrossX()
     {
+        // Cube vertices are at ±0.5 on each axis. Brush at (0.5,0,0) with
+        // radius 1.0 reaches +X verts (~0.71 away) but not -X verts (~1.22 away).
         var mesh = PrimitiveFactory.CreateCube();
-        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.X, radius: 0.3f);
+        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.X, radius: 1.0f);
 
-        // Paint near +X side
         brush.ApplyBrush(mesh, new Vector3(0.5f, 0f, 0f));
 
-        // Find vertices near +X and -X
         var positiveX = mesh.Vertices.Where(v => v.Position.X > 0.4f).ToList();
         var negativeX = mesh.Vertices.Where(v => v.Position.X < -0.4f).ToList();
 
         Assert.NotEmpty(positiveX);
         Assert.NotEmpty(negativeX);
 
-        // Both sides should have been painted
         foreach (var v in positiveX)
         {
             Assert.True(mesh.VertexWeights.ContainsKey(v.Id),
@@ -65,7 +64,7 @@ public class WeightSymmetryTests
     public void SymmetryPaint_MirrorsAcrossY()
     {
         var mesh = PrimitiveFactory.CreateCube();
-        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.Y, radius: 0.3f);
+        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.Y, radius: 1.0f);
 
         brush.ApplyBrush(mesh, new Vector3(0f, 0.5f, 0f));
 
@@ -76,17 +75,23 @@ public class WeightSymmetryTests
         Assert.NotEmpty(negativeY);
 
         foreach (var v in positiveY)
+        {
+            Assert.True(mesh.VertexWeights.ContainsKey(v.Id));
             Assert.True(mesh.VertexWeights[v.Id].GetWeight(0) > 0f);
+        }
 
         foreach (var v in negativeY)
+        {
+            Assert.True(mesh.VertexWeights.ContainsKey(v.Id));
             Assert.True(mesh.VertexWeights[v.Id].GetWeight(0) > 0f);
+        }
     }
 
     [Fact]
     public void SymmetryPaint_MirrorsAcrossZ()
     {
         var mesh = PrimitiveFactory.CreateCube();
-        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.Z, radius: 0.3f);
+        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.Z, radius: 1.0f);
 
         brush.ApplyBrush(mesh, new Vector3(0f, 0f, 0.5f));
 
@@ -97,17 +102,23 @@ public class WeightSymmetryTests
         Assert.NotEmpty(negativeZ);
 
         foreach (var v in positiveZ)
+        {
+            Assert.True(mesh.VertexWeights.ContainsKey(v.Id));
             Assert.True(mesh.VertexWeights[v.Id].GetWeight(0) > 0f);
+        }
 
         foreach (var v in negativeZ)
+        {
+            Assert.True(mesh.VertexWeights.ContainsKey(v.Id));
             Assert.True(mesh.VertexWeights[v.Id].GetWeight(0) > 0f);
+        }
     }
 
     [Fact]
     public void SymmetryDisabled_OnlyPaintsOriginal()
     {
         var mesh = PrimitiveFactory.CreateCube();
-        var brush = CreateBrush(symmetry: false, radius: 0.3f);
+        var brush = CreateBrush(symmetry: false, radius: 1.0f);
 
         brush.ApplyBrush(mesh, new Vector3(0.5f, 0f, 0f));
 
@@ -124,7 +135,7 @@ public class WeightSymmetryTests
             Assert.True(mesh.VertexWeights[v.Id].GetWeight(0) > 0f);
         }
 
-        // -X side should NOT be painted
+        // -X side should NOT be painted (radius 1.0 from (0.5,0,0) doesn't reach (-0.5,±0.5,±0.5) at ~1.22 dist)
         foreach (var v in negativeX)
         {
             bool hasWeight = mesh.VertexWeights.TryGetValue(v.Id, out var bw)
@@ -137,7 +148,6 @@ public class WeightSymmetryTests
     [Fact]
     public void SymmetryPaint_CenterVertex_PaintedOnce()
     {
-        // Vertices on the symmetry plane should still get painted correctly
         var mesh = PrimitiveFactory.CreateCube();
         var brush = CreateBrush(symmetry: true, axis: MirrorAxis.X, radius: 10f);
 
@@ -169,7 +179,7 @@ public class WeightSymmetryTests
             mesh.VertexWeights[v.Id] = bw;
         }
 
-        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.X, radius: 0.3f);
+        var brush = CreateBrush(symmetry: true, axis: MirrorAxis.X, radius: 1.0f);
         brush.BrushMode = WeightBrushMode.Subtract;
         brush.ApplyBrush(mesh, new Vector3(0.5f, 0f, 0f));
 
