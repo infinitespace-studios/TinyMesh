@@ -433,8 +433,7 @@ public static class DockLayout
             {
                 editorState.SidebarVisible = !editorState.SidebarVisible;
             }
-            if (ImGui.MenuItem("UV Editor", null, editorState.ActiveViewportTab == ViewportTab.UVEditor,
-                editorState.CurrentMode == EditorMode.Edit))
+            if (ImGui.MenuItem("UV Editor", null, editorState.ActiveViewportTab == ViewportTab.UVEditor))
             {
                 editorState.ActiveViewportTab = editorState.ActiveViewportTab == ViewportTab.UVEditor
                     ? ViewportTab.Viewport3D
@@ -460,17 +459,13 @@ public static class DockLayout
 
     private static void RenderViewportTabBar(EditorState editorState)
     {
-        // Force back to 3D viewport if not in Edit mode
-        if (editorState.CurrentMode != EditorMode.Edit &&
-            editorState.ActiveViewportTab == ViewportTab.UVEditor)
-        {
-            editorState.ActiveViewportTab = ViewportTab.Viewport3D;
-        }
-
-        // Position the tab bar at the top of the central viewport area
+        // Position the tab bar below the toolbar
         var viewport = ImGui.GetMainViewport();
         float menuBarHeight = ImGui.GetFrameHeight();
-        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + menuBarHeight));
+        float toolbarHeight = 40f; // horizontal toolbar height
+        float tabY = viewport.WorkPos.Y + menuBarHeight + toolbarHeight;
+
+        ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, tabY));
         ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, 0));
 
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(4, 2));
@@ -489,13 +484,10 @@ public static class DockLayout
                 ImGui.EndTabItem();
             }
 
-            if (editorState.CurrentMode == EditorMode.Edit)
+            if (ImGui.BeginTabItem("UV Editor"))
             {
-                if (ImGui.BeginTabItem("UV Editor"))
-                {
-                    editorState.ActiveViewportTab = ViewportTab.UVEditor;
-                    ImGui.EndTabItem();
-                }
+                editorState.ActiveViewportTab = ViewportTab.UVEditor;
+                ImGui.EndTabItem();
             }
 
             ImGui.EndTabBar();
@@ -504,7 +496,7 @@ public static class DockLayout
         ImGui.End();
         ImGui.PopStyleVar(2);
 
-        // When UV Editor tab is active, overlay the viewport with placeholder content
+        // When UV Editor tab is active, overlay the viewport with the UV editor
         if (editorState.ActiveViewportTab == ViewportTab.UVEditor)
         {
             RenderUVEditorOverlay(editorState);
@@ -515,8 +507,9 @@ public static class DockLayout
     {
         var viewport = ImGui.GetMainViewport();
         float menuBarHeight = ImGui.GetFrameHeight();
+        float toolbarHeight = 40f;
         float tabBarHeight = ImGui.GetFrameHeight() + 8;
-        float yOffset = menuBarHeight + tabBarHeight;
+        float yOffset = menuBarHeight + toolbarHeight + tabBarHeight;
 
         ImGui.SetNextWindowPos(new Vector2(viewport.WorkPos.X, viewport.WorkPos.Y + yOffset));
         ImGui.SetNextWindowSize(new Vector2(viewport.WorkSize.X, viewport.WorkSize.Y - yOffset));
