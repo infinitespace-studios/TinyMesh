@@ -395,7 +395,8 @@ public class UVEditorPanel
     {
         int squares = 8;
         float squareSize = size * _zoom / squares;
-        var tl = UVToScreen(Vector2.Zero, origin, size);
+        // UV(0,1) is screen top-left because Y is flipped (UV Y=1 → screen top)
+        var tl = UVToScreen(new Vector2(0, 1), origin, size);
 
         uint colorA = ImGui.GetColorU32(new Vector4(0.2f, 0.2f, 0.2f, 1f));
         uint colorB = ImGui.GetColorU32(new Vector4(0.3f, 0.3f, 0.3f, 1f));
